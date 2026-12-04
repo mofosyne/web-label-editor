@@ -240,6 +240,30 @@ function drawText(ctx, item, dpmm) {
 
 // Draw the image already reduced to pure black/white so the global
 // threshold does not alter it.
+// Black dots (1) grown by `r` dots in every direction: a square dilation done
+// along the rows, then down the columns.
+function bloomed(ink, w, h, r) {
+  const pass = (src, along, across, step, stride) => {
+    const out = new Uint8Array(w * h);
+    for (let a = 0; a < across; a++) {
+      let last = -Infinity;
+      const base = a * stride;
+      // Forward: ink within r before; backward: ink within r after.
+      for (let k = 0; k < along; k++) {
+        if (src[base + k * step]) last = k;
+        if (k - last <= r) out[base + k * step] = 1;
+      }
+      last = Infinity;
+      for (let k = along - 1; k >= 0; k--) {
+        if (src[base + k * step]) last = k;
+        if (last - k <= r) out[base + k * step] = 1;
+      }
+    }
+    return out;
+  };
+  return pass(pass(ink, w, h, 1, w), h, w, w, 1);
+}
+
 // The picture reduced to pure black and white at w × h dots, as it prints
 // (transparent areas count as white paper). null until it has loaded.
 export function thresholdedImage(item, w, h, onLoad) {
@@ -267,6 +291,7 @@ export function thresholdedImage(item, w, h, onLoad) {
     if (item.invert) lum[i] = 255 - lum[i];
   }
   const threshold = item.threshold ?? 128;
+  const ink = new Uint8Array(w * h);
   for (let yy = 0; yy < h; yy++) {
     for (let xx = 0; xx < w; xx++) {
       const i = yy * w + xx;
@@ -280,10 +305,15 @@ export function thresholdedImage(item, w, h, onLoad) {
           if (xx + 1 < w) lum[i + w + 1] += err / 16;
         }
       }
-      const v = black ? 0 : 255;
-      id.data[i * 4] = id.data[i * 4 + 1] = id.data[i * 4 + 2] = v;
-      id.data[i * 4 + 3] = 255;
+      ink[i] = black ? 1 : 0;
     }
+  }
+  // Bloom: every black dot spreads by this many mm, thickening thin lines.
+  const reach = Math.round(Math.max(0, item.bloom ?? 0) * (w / Math.max(0.1, item.w)));
+  const dots = reach ? bloomed(ink, w, h, reach) : ink;
+  for (let i = 0; i < w * h; i++) {
+    id.data[i * 4] = id.data[i * 4 + 1] = id.data[i * 4 + 2] = dots[i] ? 0 : 255;
+    id.data[i * 4 + 3] = 255;
   }
   t.putImageData(id, 0, 0);
   return tmp;

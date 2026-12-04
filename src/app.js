@@ -3295,6 +3295,7 @@ function buildProps() {
       maskButton(item),
       num('Width (mm)', 'w', 0.5, 1),
       field('Threshold', 'threshold', { type: 'range', min: 1, max: 254, step: 1 }),
+      field('Bloom: thicken lines (mm)', 'bloom', { type: 'range', min: 0, max: 1, step: 0.05 }),
       field('Dither (for photos)', 'dither', { type: 'checkbox' }),
       field('Invert', 'invert', { type: 'checkbox' }),
       rotateField(item),
