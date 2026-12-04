@@ -32,12 +32,30 @@ const $ = (id) => document.getElementById(id);
 
 const FONTS = ['sans-serif', 'serif', 'monospace', 'Arial', 'Helvetica', 'Verdana', 'Georgia', 'Courier New', 'Impact'];
 
+// The printer and label last connected successfully, so the next visit and
+// new designs start from them: { printer, medium, kind: 'usb' | 'serial' }.
+const LAST_PRINTER_KEY = 'web-label-editor:last-printer';
+function lastPrinter() {
+  try {
+    const l = JSON.parse(localStorage.getItem(LAST_PRINTER_KEY));
+    if (l && MODELS[l.printer]) return l;
+  } catch { /* none saved */ }
+  return null;
+}
+function rememberPrinter(kind) {
+  try {
+    localStorage.setItem(LAST_PRINTER_KEY, JSON.stringify({ printer: design.printer, medium: design.medium, kind }));
+  } catch { /* storage unavailable */ }
+}
+
 function newDesign() {
+  const last = lastPrinter();
+  const known = last && MODELS[last.printer].media.some((m) => m.id === last.medium);
   return {
     version: 2,
-    // The tested printer, with a text box filling the printable area.
-    printer: 'dymo-lw450',
-    medium: '30252',
+    // The last printer connected, else the tested one; a text box fills the printable area.
+    printer: last?.printer ?? 'dymo-lw450',
+    medium: known ? last.medium : last ? MODELS[last.printer].media[0].id : '30252',
     options: {},
     length: { mode: 'auto', mm: 60 },
     margins: {},
@@ -2017,6 +2035,7 @@ async function connect(kind) {
     showBanner('');
     refresh({ setup: true });
     if (model().queryStatus) await detect();
+    rememberPrinter(kind);
   } catch (err) {
     transport = null;
     loaded = null;
@@ -2059,15 +2078,19 @@ async function autoConnect() {
   if (transport || reconnecting) return;
   // A print server works in any browser, so it is looked for first.
   if (await findPrintServer()) return;
-  if (!support.usb || !model().usbFilters) return;
+  // The last printer was on a serial or Bluetooth port: back to that one.
+  const last = lastPrinter();
+  const viaSerial = last?.kind === 'serial' && last.printer === design.printer && navigator.serial;
+  if (!viaSerial && (!support.usb || !model().usbFilters)) return;
   reconnecting = true;
   try {
-    const t = await UsbTransport.reconnect(model().usbFilters);
+    const t = viaSerial ? await SerialTransport.reconnect() : await UsbTransport.reconnect(model().usbFilters);
     if (!t || transport) return;
     transport = t;
     setStatus(`Connected: ${transport.label}`, true);
     refresh({ setup: true });
     if (model().queryStatus) await detect();
+    rememberPrinter(viaSerial ? 'serial' : 'usb');
   } catch { /* stay disconnected */ } finally {
     reconnecting = false;
   }

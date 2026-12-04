@@ -166,6 +166,19 @@ export class SerialTransport {
     return new SerialTransport(port);
   }
 
+  // A port this site was already allowed to use, opened without asking again.
+  // Null (quietly) if there is none or it can't be opened right now.
+  static async reconnect() {
+    try {
+      const [port] = await navigator.serial.getPorts();
+      if (!port) return null;
+      await port.open({ baudRate: 9600 });
+      return new SerialTransport(port);
+    } catch {
+      return null;
+    }
+  }
+
   constructor(port) {
     this.port = port;
     const info = port.getInfo?.() ?? {};
