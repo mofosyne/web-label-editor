@@ -76,6 +76,36 @@ export const history = {
   },
 };
 
+// ---------- files: download and import ----------
+
+const BULK_KIND = 'web-label-editor-labels';
+const fileSafe = (name) => (String(name).trim().replace(/[^\p{L}\p{N}._-]+/gu, '-').replace(/^-+|-+$/g, '') || 'label');
+
+// One label as a design file: what File → Save to a file… makes and Open from
+// a file… reads. Many labels in one file: a list of named designs.
+export const labelFile = (l) => ({ name: `${fileSafe(l.name)}.json`, text: JSON.stringify(l.design, null, 2) });
+export const bulkFile = (list) => ({
+  name: 'my-labels.json',
+  text: JSON.stringify({
+    kind: BULK_KIND,
+    version: 1,
+    labels: list.map((l) => ({ name: l.name, updated: l.updated, design: l.design })),
+  }, null, 2),
+});
+
+// The labels in a file's text: a bulk file, or a single design (named after
+// the file). Throws if it is neither.
+export function parseLabelFile(text, fileName = 'Label') {
+  const d = JSON.parse(text);
+  if (d?.kind === BULK_KIND && Array.isArray(d.labels)) {
+    const found = d.labels.filter((l) => l && Array.isArray(l.design?.items));
+    if (!found.length) throw new Error('no labels in it');
+    return found.map((l) => ({ name: String(l.name ?? 'Label'), design: l.design }));
+  }
+  if (Array.isArray(d?.items)) return [{ name: fileName.replace(/\.json$/i, '') || 'Label', design: d }];
+  throw new Error('not a label file');
+}
+
 // ---------- dialog ----------
 
 function el(tag, attrs = {}, ...children) {
@@ -102,9 +132,29 @@ function card({ thumb, title, lines, actions, current }) {
     el('div', { className: 'actions' }, ...actions));
 }
 
-// ctx: { tab, currentLabelId, describe(design) -> string, onOpen(design, labelId|null), onChanged() }
+// ctx: { tab, currentLabelId, describe(design) -> string, onOpen(design, labelId|null), onChanged(),
+//        download(blob, name), thumbnail(design) -> dataURL|null }
 export function openLibrary(dialog, ctx) {
   let tab = ctx.tab ?? 'labels';
+  let note = '';
+  const save = (f, type = 'application/json') => ctx.download(new Blob([f.text], { type }), f.name);
+  const importFiles = async (files) => {
+    let added = 0;
+    const failed = [];
+    for (const file of files) {
+      try {
+        for (const l of parseLabelFile(await file.text(), file.name)) {
+          labels.save({ name: l.name, design: l.design, thumb: ctx.thumbnail?.(l.design) ?? null });
+          added++;
+        }
+      } catch (err) {
+        failed.push(`${file.name} (${err.message})`);
+      }
+    }
+    note = `${added ? `Imported ${added} label${added === 1 ? '' : 's'}. ` : ''}${failed.length ? `Could not read: ${failed.join(', ')}.` : ''}`;
+    ctx.onChanged();
+    render();
+  };
   const render = () => {
     const tabs = el('div', { className: 'tabs', role: 'tablist' }, ...[['labels', 'My labels'], ['history', 'History']].map(([id, name]) => {
       const t = button(name, () => { tab = id; render(); }, id === tab ? 'tab active' : 'tab');
@@ -127,6 +177,7 @@ export function openLibrary(dialog, ctx) {
           actions: [
             button('Open', () => { dialog.close(); ctx.onOpen(l.design, l.id); }, 'primary'),
             button('Use as template', () => { dialog.close(); ctx.onOpen(l.design, null); }),
+            button('Download', () => save(labelFile(l))),
             button('Rename…', () => {
               const name = prompt('Name', l.name);
               if (name?.trim()) { labels.rename(l.id, name.trim()); render(); }
@@ -156,10 +207,22 @@ export function openLibrary(dialog, ctx) {
         : el('p', { className: 'empty', textContent: `Labels you print appear here (the last ${HISTORY_LIMIT}), so you can reprint or adjust them later.` });
     }
 
+    const picker = el('input', { type: 'file', accept: 'application/json,.json', multiple: true, hidden: true });
+    picker.onchange = () => { const files = [...picker.files]; picker.value = ''; importFiles(files); };
+    const fileRow = tab === 'labels'
+      ? el('div', { className: 'row' },
+        button('Import from files…', () => picker.click(), 'primary'),
+        button('Download all', () => save(bulkFile(labels.list()))),
+        picker)
+      : null;
+    if (fileRow && !labels.list().length) fileRow.children[1].disabled = true;
+
     dialog.replaceChildren(
       el('header', {}, el('h2', { textContent: 'My labels & history' }), close),
       tabs,
       el('div', { className: 'about-body' }, body),
+      note && tab === 'labels' ? el('p', { className: 'note', role: 'status', textContent: note }) : null,
+      fileRow,
       el('div', { className: 'row' }, button('Close', () => dialog.close())),
     );
   };

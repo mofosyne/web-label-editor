@@ -12,7 +12,7 @@ import { SYMBOLOGIES } from './codes/barcode.js';
 import { UsbTransport, SerialTransport, HttpTransport, support } from './transport.js';
 import { openHelp } from './help.js';
 import { openAbout } from './about.js';
-import { labels, history, openLibrary } from './library.js';
+import { labels, history, openLibrary, parseLabelFile } from './library.js';
 import { printerReportUrl, labelRequestUrl, systemInfo } from './report.js';
 import {
   loadCatalog, loadPrinters, CUSTOM_MEDIA, customRecord, mediumFromRecord,
@@ -4402,8 +4402,16 @@ function wire() {
     e.target.value = '';
     if (!file) return;
     try {
-      const d = JSON.parse(await file.text());
-      if (!Array.isArray(d.items)) throw new Error('not a label design');
+      const text = await file.text();
+      const found = parseLabelFile(text, file.name);
+      if (found.length > 1 || JSON.parse(text).kind) {
+        // Several labels in one file go to My labels.
+        for (const l of found) labels.save({ name: l.name, design: l.design, thumb: thumbnail(l.design) });
+        showBanner(`Imported ${found.length} label${found.length === 1 ? '' : 's'} into My labels.`);
+        showLibrary('labels');
+        return;
+      }
+      const d = found[0].design;
       design = { ...newDesign(), ...d };
       selectedId = design.items[0]?.id ?? null;
       refresh({ setup: true, props: true });
@@ -4530,6 +4538,8 @@ function showLibrary(tab) {
     tab,
     currentLabelId: design.labelId,
     describe: describeDesign,
+    download,
+    thumbnail,
     onOpen(d, labelId) {
       design = { ...newDesign(), ...JSON.parse(JSON.stringify(d)) };
       if (labelId) design.labelId = labelId;
