@@ -2995,30 +2995,57 @@ function syncFlagText(item) {
   for (const it of flagItems()) if (it !== item) it.text = item.text;
 }
 
-function flagLayout({ flagMm, cableMm, turn }) {
-  const wrap = Math.PI * cableMm;
-  const length = 2 * flagMm + wrap;
+// kind: 'along' or 'across' (two flags, the text along or turned), or
+// 'wrap' (no flag: the label goes once round the cable with the text turned
+// to read along it, repeated so a copy faces every way).
+const flagKind = (f) => f?.kind ?? (f?.turn ? 'across' : 'along');
+function flagLayout({ kind, flagMm, cableMm, repeats }) {
+  const round = Math.PI * cableMm;
   const mg = itemMargins(currentLane());
-  const gap = 1; // keeps the text off the fold
-  const w = Math.max(1, flagMm - mg.left - gap);
   const h = Math.max(1, acrossMm() - mg.top - mg.bottom);
   const y = mg.top;
+  if (kind === 'wrap') {
+    const gap = 1;
+    const n = Math.max(1, repeats);
+    const span = Math.max(1, round - mg.left - mg.right);
+    const w = Math.max(1, (span - gap * (n - 1)) / n);
+    return {
+      length: round,
+      boxes: Array.from({ length: n }, (_, i) => ({ x: mg.left + i * (w + gap), y, w, h })),
+      rotate: 90,
+    };
+  }
+  const gap = 1; // keeps the text off the fold
   return {
-    length, wrap,
+    length: 2 * flagMm + round,
     boxes: [
-      { x: mg.left, y, w, h },
-      { x: flagMm + wrap + gap, y, w: Math.max(1, flagMm - mg.right - gap), h },
+      { x: mg.left, y, w: Math.max(1, flagMm - mg.left - gap), h },
+      { x: flagMm + round + gap, y, w: Math.max(1, flagMm - mg.right - gap), h },
     ],
-    rotate: turn ? 90 : 0,
+    rotate: kind === 'across' ? 90 : 0,
   };
 }
+// Copies that fit round a cable, one about every 7 mm, at least two.
+const autoRepeats = (cableMm) => Math.max(2, Math.round((Math.PI * cableMm - 6) / 7));
 
 // A small picture of a flag type: above, the strip as printed (two flags,
 // the wrap between them round the cable); below, folded round the cable.
-function flagDiagram(turned) {
-  const txt = (x, y, rot) => `<text x="${x}" y="${y}" font-size="11" font-weight="700" text-anchor="middle" `
+function flagDiagram(kind) {
+  const turned = kind !== 'along';
+  const txt = (x, y, rot, size = 11) => `<text x="${x}" y="${y}" font-size="${size}" font-weight="700" text-anchor="middle" `
     + `dominant-baseline="central"${rot ? ` transform="rotate(90 ${x} ${y})"` : ''}>ABC</text>`;
-  const strip = `<rect x="4" y="6" width="152" height="30" rx="2" fill="#fff" stroke="currentColor"/>`
+  const label = (x, t) => `<text x="${x}" y="68" font-size="8" text-anchor="middle" dominant-baseline="central" opacity=".7">${t}</text>`;
+  const frame = `<rect x="4" y="6" width="152" height="30" rx="2" fill="#fff" stroke="currentColor"/>`;
+  if (kind === 'wrap') {
+    // The strip: the text turned and repeated; on the cable: a band round it.
+    const strip = frame + [0, 1, 2, 3].map((i) => txt(23 + i * 38, 21, true, 10)
+      + (i ? `<line x1="${4 + i * 38}" y1="9" x2="${4 + i * 38}" y2="33" stroke="currentColor" stroke-dasharray="1 2" opacity=".35"/>` : '')).join('');
+    const cable = `<rect x="6" y="61" width="94" height="14" rx="7" fill="currentColor" opacity=".25" stroke="currentColor"/>`
+      + `<rect x="33" y="57" width="40" height="22" rx="3" fill="#fff" stroke="currentColor"/>`
+      + txt(53, 68, false, 10) + label(132, 'on the cable');
+    return `<svg viewBox="0 0 160 88" aria-hidden="true" fill="currentColor" font-family="sans-serif">${strip}${cable}</svg>`;
+  }
+  const strip = frame
     + `<rect x="62" y="6" width="36" height="30" fill="currentColor" opacity=".08"/>`
     + `<line x1="62" y1="6" x2="62" y2="36" stroke="currentColor" stroke-dasharray="2 2" opacity=".6"/>`
     + `<line x1="98" y1="6" x2="98" y2="36" stroke="currentColor" stroke-dasharray="2 2" opacity=".6"/>`
@@ -3031,8 +3058,7 @@ function flagDiagram(turned) {
   const fy = 68 - fh / 2;
   const folded = `<circle cx="34" cy="68" r="9" fill="currentColor" opacity=".25" stroke="currentColor"/>`
     + `<rect x="34" y="${fy}" width="${fw}" height="${fh}" rx="1" fill="#fff" stroke="currentColor"/>`
-    + txt(34 + fw / 2, 68, turned)
-    + `<text x="128" y="68" font-size="8" text-anchor="middle" dominant-baseline="central" opacity=".7">folded</text>`;
+    + txt(34 + fw / 2, 68, turned) + label(128, 'folded');
   return `<svg viewBox="0 0 160 88" aria-hidden="true" fill="currentColor" font-family="sans-serif">${strip}${folded}</svg>`;
 }
 
@@ -3049,9 +3075,12 @@ function openFlagDialog() {
   const num = (v, min, step) => el('input', { type: 'number', value: String(v), min: String(min), step: String(step) });
   const cable = num(prev.cableMm ?? 6, 0.5, 0.5);
   const flag = num(prev.flagMm ?? 30, 8, 1);
+  const repeats = num(prev.repeats ?? autoRepeats(prev.cableMm ?? 6), 1, 1);
+  let repeatsTouched = prev.repeats != null;
+  repeats.addEventListener('input', () => { repeatsTouched = true; });
   // The flag types as pictures to pick from: the printed strip, and the flag
   // folded round the cable.
-  const dir = { value: prev.turn ? 'across' : 'along' };
+  const dir = { value: flagKind(prev) };
   const types = el('div', { className: 'flag-types', role: 'radiogroup', ariaLabel: 'Flag type' });
   const pick = (value) => {
     dir.value = value;
@@ -3061,10 +3090,11 @@ function openFlagDialog() {
   for (const [value, title, hint] of [
     ['along', 'Along the flag', 'Text runs the length of the flag: for longer names.'],
     ['across', 'Across the flag', 'Text turned a quarter: short, tall flags that stand off a bundle.'],
+    ['wrap', 'Round the cable', 'No flag: the text repeated round the cable, so a copy faces every way. For tight runs.'],
   ]) {
     const card = el('button', { type: 'button', className: 'flag-type', role: 'radio' });
     card.dataset.value = value;
-    card.innerHTML = flagDiagram(value === 'across');
+    card.innerHTML = flagDiagram(value);
     card.append(el('strong', { textContent: title }), el('span', { textContent: hint }));
     card.onclick = () => pick(value);
     types.append(card);
@@ -3074,15 +3104,25 @@ function openFlagDialog() {
     text: text.value,
     cableMm: Math.max(0.5, parseFloat(cable.value) || 6),
     flagMm: Math.max(8, parseFloat(flag.value) || 30),
-    turn: dir.value === 'across',
+    repeats: Math.max(1, Math.min(20, parseInt(repeats.value, 10) || 2)),
+    kind: dir.value,
   });
   const update = () => {
+    const wrap = dir.value === 'wrap';
+    flagField.hidden = wrap;
+    repeatsField.hidden = !wrap;
+    if (wrap && !repeatsTouched) repeats.value = String(autoRepeats(parseFloat(cable.value) || 6));
     const v = values();
-    const len = 2 * v.flagMm + Math.PI * v.cableMm;
-    sum.textContent = `Label length: 2 × ${v.flagMm} + π × ${v.cableMm} = ${len.toFixed(1)} mm `
-      + `(two ${v.flagMm} mm flags, ${(Math.PI * v.cableMm).toFixed(1)} mm round the cable).`;
+    const round = Math.PI * v.cableMm;
+    sum.textContent = wrap
+      ? `Label length: π × ${v.cableMm} = ${round.toFixed(1)} mm, once round the cable, with the text ${v.repeats} times.`
+      : `Label length: 2 × ${v.flagMm} + π × ${v.cableMm} = ${(2 * v.flagMm + round).toFixed(1)} mm `
+        + `(two ${v.flagMm} mm flags, ${round.toFixed(1)} mm round the cable).`;
   };
-  for (const i of [text, cable, flag]) i.oninput = i.onchange = update;
+  const field = (label, input) => el('label', {}, label, input);
+  const flagField = field('Flag length (mm)', flag);
+  const repeatsField = field('Copies round the cable', repeats);
+  for (const i of [text, cable, flag, repeats]) i.oninput = i.onchange = update;
   pick(dir.value);
   const close = el('button', { type: 'button', className: 'close', textContent: '×', ariaLabel: 'Close' });
   close.onclick = () => dialog.close();
@@ -3095,13 +3135,13 @@ function openFlagDialog() {
     if (portrait()) design.orientation = 'landscape';
     const lay = flagLayout(v);
     design.length = { mode: 'fixed', mm: round1(lay.length) };
-    design.flag = { cableMm: v.cableMm, flagMm: v.flagMm, turn: v.turn };
+    design.flag = { kind: v.kind, cableMm: v.cableMm, flagMm: v.flagMm, ...(v.kind === 'wrap' ? { repeats: v.repeats } : {}) };
     const old = flagItems();
     design.items = lay.boxes.map((b, i) => ({
       // Keeps the user's font choices from the last flag.
       font: 'sans-serif', bold: true, italic: false, ...(old[i] ? { font: old[i].font, bold: old[i].bold, italic: old[i].italic } : {}),
       id: old[i]?.id ?? uid(), type: 'text', text: v.text, align: 'center', fit: true,
-      x: round1(b.x), y: round1(b.y), w: round1(b.w), h: round1(b.h), rotate: lay.rotate, flag: i ? 'b' : 'a',
+      x: round1(b.x), y: round1(b.y), w: round1(b.w), h: round1(b.h), rotate: lay.rotate, flag: String(i + 1),
     }));
     selectedId = design.items[0].id;
     dialog.close();
@@ -3109,15 +3149,15 @@ function openFlagDialog() {
   };
   const cancel = el('button', { type: 'button', textContent: 'Cancel' });
   cancel.onclick = () => dialog.close();
-  const field = (label, input) => el('label', {}, label, input);
   const dieCut = !!medium().lengthDots;
   dialog.replaceChildren(
     el('header', {}, el('h2', { textContent: 'Cable flag' }), close),
-    el('p', { className: 'note', textContent: 'The same text on two equal flags, with a blank stretch in the middle that '
-      + 'wraps round the cable. Fold the flags back to back and they stick together; both sides read the right way up.' }),
+    el('p', { className: 'note', textContent: 'A flag: the same text on two equal flags, with a blank stretch in the middle that '
+      + 'wraps round the cable; fold them back to back and both sides read the right way up. Or a band round the cable '
+      + 'with the text repeated.' }),
     ...(dieCut ? [el('p', { className: 'note warn', textContent: 'This label has a fixed length: pick a tape or continuous roll for flags.' })] : []),
     field('Text', text),
-    el('div', { className: 'grid2' }, field('Cable diameter (mm)', cable), field('Flag length (mm)', flag)),
+    el('div', { className: 'grid2' }, field('Cable diameter (mm)', cable), flagField, repeatsField),
     el('div', { className: 'flag-pick' }, el('span', { className: 'flag-pick-label', textContent: 'Flag type' }), types),
     sum,
     el('div', { className: 'row' }, make, cancel),

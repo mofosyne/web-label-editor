@@ -188,8 +188,10 @@ function tips() {
       li(b('Flag'), ' (toolbar) asks for the text, the cable\'s diameter and the flag length, and lays out the label: '
         + 'the same text on two equal flags, with π × the diameter left blank in the middle to wrap round the cable '
         + '(e.g. 30 mm flags on a 6 mm cable: 2 × 30 + 3.14 × 6 ≈ 79 mm).'),
-      li('Edit either text and the other follows. ', b('Text direction'), ' turns both a quarter for a narrow flag; '
-        + 'press Flag again to change any setting.'),
+      li('Pick a type from the pictures: text ', b('along'), ' the flag, turned ', b('across'), ' it for a short flag, or '
+        + b('round the cable'), ': no flag, just a band once round the cable with the text turned and repeated so a copy '
+        + 'faces every way.'),
+      li('Edit any of the texts and the others follow; press Flag again to change any setting.'),
       li('Print, wrap the middle round the cable and press the flags back to back: both sides read the right way up. '
         + 'Flexible ID tape holds best.')),
     el('h3', { textContent: 'Calibration and rolls' }),
