@@ -2983,6 +2983,110 @@ function svgIcon(d, filled = false) {
   return s;
 }
 
+// ---------- cable flags ----------
+// A flag wraps round a cable and sticks to itself: along the tape, the same
+// text on two equal halves with the wrap (π × the cable's diameter) blank in
+// between. Folded, each side reads the right way up, so both halves are
+// printed the same way. The two texts are kept the same (item.flag 'a'/'b');
+// the settings stay with the label (design.flag) for the next edit.
+const flagItems = () => design.items.filter((it) => it.flag);
+function syncFlagText(item) {
+  if (!item.flag) return;
+  for (const it of flagItems()) if (it !== item) it.text = item.text;
+}
+
+function flagLayout({ flagMm, cableMm, turn }) {
+  const wrap = Math.PI * cableMm;
+  const length = 2 * flagMm + wrap;
+  const mg = itemMargins(currentLane());
+  const gap = 1; // keeps the text off the fold
+  const w = Math.max(1, flagMm - mg.left - gap);
+  const h = Math.max(1, acrossMm() - mg.top - mg.bottom);
+  const y = mg.top;
+  return {
+    length, wrap,
+    boxes: [
+      { x: mg.left, y, w, h },
+      { x: flagMm + wrap + gap, y, w: Math.max(1, flagMm - mg.right - gap), h },
+    ],
+    rotate: turn ? 90 : 0,
+  };
+}
+
+function openFlagDialog() {
+  const dialog = $('flag-dialog');
+  const el = (tag, props = {}, ...kids) => {
+    const e = Object.assign(document.createElement(tag), props);
+    e.append(...kids);
+    return e;
+  };
+  const prev = design.flag ?? {};
+  const firstText = flagItems()[0]?.text ?? design.items.find((it) => it.type === 'text')?.text ?? 'CABLE-01';
+  const text = el('textarea', { value: firstText, rows: 2 });
+  const num = (v, min, step) => el('input', { type: 'number', value: String(v), min: String(min), step: String(step) });
+  const cable = num(prev.cableMm ?? 6, 0.5, 0.5);
+  const flag = num(prev.flagMm ?? 30, 8, 1);
+  const dir = el('select', {});
+  dir.add(new Option('Along the flag', 'along', false, !prev.turn));
+  dir.add(new Option('Across the flag (turned)', 'across', false, !!prev.turn));
+  const sum = el('p', { className: 'note', role: 'status' });
+  const values = () => ({
+    text: text.value,
+    cableMm: Math.max(0.5, parseFloat(cable.value) || 6),
+    flagMm: Math.max(8, parseFloat(flag.value) || 30),
+    turn: dir.value === 'across',
+  });
+  const update = () => {
+    const v = values();
+    const len = 2 * v.flagMm + Math.PI * v.cableMm;
+    sum.textContent = `Label length: 2 × ${v.flagMm} + π × ${v.cableMm} = ${len.toFixed(1)} mm `
+      + `(two ${v.flagMm} mm flags, ${(Math.PI * v.cableMm).toFixed(1)} mm round the cable).`;
+  };
+  for (const i of [text, cable, flag, dir]) i.oninput = i.onchange = update;
+  update();
+  const close = el('button', { type: 'button', className: 'close', textContent: '×', ariaLabel: 'Close' });
+  close.onclick = () => dialog.close();
+  const make = el('button', { type: 'button', className: 'primary', textContent: flagItems().length ? 'Update flag' : 'Make flag' });
+  make.onclick = () => {
+    const others = design.items.filter((it) => !it.flag);
+    if (others.length && !confirm('The flag replaces what is on the label now. Go ahead?')) return;
+    const v = values();
+    // Flags run along the tape: lying down.
+    if (portrait()) design.orientation = 'landscape';
+    const lay = flagLayout(v);
+    design.length = { mode: 'fixed', mm: round1(lay.length) };
+    design.flag = { cableMm: v.cableMm, flagMm: v.flagMm, turn: v.turn };
+    const old = flagItems();
+    design.items = lay.boxes.map((b, i) => ({
+      // Keeps the user's font choices from the last flag.
+      font: 'sans-serif', bold: true, italic: false, ...(old[i] ? { font: old[i].font, bold: old[i].bold, italic: old[i].italic } : {}),
+      id: old[i]?.id ?? uid(), type: 'text', text: v.text, align: 'center', fit: true,
+      x: round1(b.x), y: round1(b.y), w: round1(b.w), h: round1(b.h), rotate: lay.rotate, flag: i ? 'b' : 'a',
+    }));
+    selectedId = design.items[0].id;
+    dialog.close();
+    refresh({ setup: true, props: true });
+  };
+  const cancel = el('button', { type: 'button', textContent: 'Cancel' });
+  cancel.onclick = () => dialog.close();
+  const field = (label, input) => el('label', {}, label, input);
+  const dieCut = !!medium().lengthDots;
+  dialog.replaceChildren(
+    el('header', {}, el('h2', { textContent: 'Cable flag' }), close),
+    el('p', { className: 'note', textContent: 'The same text on two equal flags, with a blank stretch in the middle that '
+      + 'wraps round the cable. Fold the flags back to back and they stick together; both sides read the right way up.' }),
+    ...(dieCut ? [el('p', { className: 'note warn', textContent: 'This label has a fixed length: pick a tape or continuous roll for flags.' })] : []),
+    field('Text', text),
+    el('div', { className: 'grid2' }, field('Cable diameter (mm)', cable), field('Flag length (mm)', flag)),
+    field('Text direction', dir),
+    sum,
+    el('div', { className: 'row' }, make, cancel),
+  );
+  make.disabled = dieCut;
+  if (!dialog.open) dialog.showModal();
+  text.focus();
+}
+
 // Symbol: characters go into the text (at the cursor while editing it
 // on the label, else into the selected text, else as a new text); brand
 // icons are items of their own.
@@ -3276,6 +3380,7 @@ function buildProps() {
       if (attrs.type === 'checkbox') item[key] = input.checked;
       else if (attrs.type === 'number' || attrs.type === 'range') item[key] = parseFloat(input.value) || 0;
       else item[key] = input.value;
+      if (key === 'text') syncFlagText(item);
       keep();
       refresh();
       if (['text', 'w', 'h', 'data', 'symbology', 'ecc'].includes(key)) updateListLabel();
@@ -3745,9 +3850,13 @@ function updateCodeInfo() {
 }
 
 function updateListLabel() {
-  const i = design.items.findIndex((it) => it.id === selectedId);
-  const li = $('item-list').children[i];
-  if (li) li.lastChild.textContent = describe(design.items[i]);
+  // Every row: typing in one flag's text changes the other's too.
+  design.items.forEach((it, i) => {
+    const text = $('item-list').children[i]?.querySelector('.row-text');
+    if (!text) return;
+    const where = mode() === 'separate' && laneCount() > 1 ? `L${laneOf(it) + 1} ` : '';
+    text.textContent = where + describe(it);
+  });
 }
 
 function moveItem(item, dir) {
@@ -3958,6 +4067,7 @@ function startEdit(item, { selectAll = true } = {}) {
 
   ta.addEventListener('input', () => {
     item.text = ta.value;
+    syncFlagText(item);
     refresh();
     updateListLabel();
   });
@@ -3966,6 +4076,7 @@ function startEdit(item, { selectAll = true } = {}) {
     if (e.key === 'Escape') {
       e.preventDefault();
       item.text = editing.original;
+      syncFlagText(item);
       stopEdit();
     } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
       e.preventDefault();
@@ -4067,6 +4178,7 @@ function pasteItems(items, offset = 2) {
   if (!items.length) return;
   const lane = mode() === 'separate' ? { lane: currentLane() } : {};
   const copies = items.map((it) => ({ ...structuredClone(it), id: uid(), x: round1(it.x + offset), y: round1(it.y + offset), ...lane }));
+  for (const c of copies) delete c.flag; // a copy is its own text, not one of the flag's pair
   design.items.push(...copies);
   selectedId = copies.at(-1).id;
   refresh({ props: true });
@@ -4400,6 +4512,7 @@ function wire() {
   });
   document.addEventListener('click', (e) => { if (!shapeMenu.contains(e.target)) shapeMenu.open = false; });
   $('add-symbol').onclick = () => openSymbols();
+  $('add-flag').onclick = () => openFlagDialog();
   $('add-qr').onclick = addQr;
   $('add-barcode').onclick = addBarcode;
   // Zooming the editor leaves the actual-size panel open; when the editor

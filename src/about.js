@@ -185,13 +185,13 @@ function tips() {
         + 'batch: open it, use Replace… for new data, print.')),
     el('h3', { textContent: 'Cable flags' }),
     el('ol', {},
-      li('Set ', b('Length'), ' to ', b('Fixed'), ': twice the flag length plus once around the cable (e.g. 30 mm flags on '
-        + 'a 6 mm cable: 2 × 30 + 3.14 × 6 ≈ 79 mm).'),
-      li('Add text, turn on ', b('Auto size'), ', click ', b('Fill safe area'), ', then set the box width to '
-        + 'the flag length so it covers the first flag.'),
-      li(b('Ctrl+D'), ' duplicates it; move the copy to the far end, leaving the wrap in the middle blank.'),
-      li('Print one and wrap it round the cable. If the far side reads upside down, set the copy\'s ', b('Rotate'),
-        ' to 180°. Flexible ID tape holds best.')),
+      li(b('Flag'), ' (toolbar) asks for the text, the cable\'s diameter and the flag length, and lays out the label: '
+        + 'the same text on two equal flags, with π × the diameter left blank in the middle to wrap round the cable '
+        + '(e.g. 30 mm flags on a 6 mm cable: 2 × 30 + 3.14 × 6 ≈ 79 mm).'),
+      li('Edit either text and the other follows. ', b('Text direction'), ' turns both a quarter for a narrow flag; '
+        + 'press Flag again to change any setting.'),
+      li('Print, wrap the middle round the cable and press the flags back to back: both sides read the right way up. '
+        + 'Flexible ID tape holds best.')),
     el('h3', { textContent: 'Calibration and rolls' }),
     el('ul', {},
       li('Print the ', b('Grid'), ' test. ', b('X'), ' (along the feed) is numbered from the end that comes out first, ',
