@@ -27,15 +27,16 @@
         <summary data-icon="file">File ▾</summary>
         <div class="menu-list" role="menu">
           <button id="btn-new" role="menuitem" data-icon="new">New design</button>
-          <button id="btn-import" role="menuitem" data-icon="openFile" title="Open a label saved as a file (.json)">Open from a file…</button>
-          <button id="btn-export" role="menuitem" data-icon="saveFile" title="Save this label as a file (.json), to keep or share">Save to a file…</button>
+          <button id="btn-import" role="menuitem" data-icon="openFile" title="Open a saved label: a .labelweb.png, a .json, or a zip of them">Open from a file…</button>
+          <button id="btn-export" role="menuitem" data-icon="saveFile" title="Save this label as a picture (.labelweb.png) with the design inside, to keep or share">Save to a file…</button>
+          <button id="btn-export-json" role="menuitem" data-icon="saveFile" title="Save this label as a plain design file (.labelweb.json)">Save as .json…</button>
           <button id="btn-lib-saveas" role="menuitem" data-icon="labels" title="Save a copy in My labels, under a new name">Save as new label in My labels…</button>
           <button id="btn-png" role="menuitem" data-icon="png">Download PNG</button>
           <button id="btn-install" role="menuitem" data-icon="saveFile" hidden>Install as an app</button>
           <a id="btn-offline" role="menuitem" data-icon="saveFile" href="https://mofosyne.github.io/web-label-editor/web-label-editor.zip" download>Download for offline use (.zip)</a>
         </div>
       </details>
-      <input id="import-file" type="file" accept="application/json,.json" hidden>
+      <input id="import-file" type="file" accept="image/png,.png,.zip,application/zip,application/json,.json" hidden>
       <button id="btn-help" data-icon="help">Help</button>
     </div>
   </header>

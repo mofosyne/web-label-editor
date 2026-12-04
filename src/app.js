@@ -12,7 +12,8 @@ import { SYMBOLOGIES } from './codes/barcode.js';
 import { UsbTransport, SerialTransport, HttpTransport, support } from './transport.js';
 import { openHelp } from './help.js';
 import { openAbout } from './about.js';
-import { labels, history, openLibrary, parseLabelFile } from './library.js';
+import { labels, history, openLibrary } from './library.js';
+import { readLabels, embedInPng, fileSafe, PNG_EXT, JSON_EXT } from './labelfile.js';
 import { printerReportUrl, labelRequestUrl, systemInfo } from './report.js';
 import {
   loadCatalog, loadPrinters, CUSTOM_MEDIA, customRecord, mediumFromRecord,
@@ -4406,8 +4407,14 @@ function wire() {
   window.addEventListener('resize', () => { if (actualSize || zoomFit) refresh(); });
 
   $('btn-export').onclick = () => {
-    const { labelId, ...plain } = design;
-    download(new Blob([JSON.stringify(plain, null, 2)], { type: 'application/json' }), 'label.json');
+    const first = design.items.find((it) => it.type === 'text')?.text.split('\n')[0];
+    const name = fileSafe(labels.get(design.labelId)?.name ?? first ?? 'label');
+    labelPng(plainDesign()).then((png) => download(new Blob([png], { type: 'image/png' }), `${name}${PNG_EXT}`));
+  };
+  $('btn-export-json').onclick = () => {
+    const first = design.items.find((it) => it.type === 'text')?.text.split('\n')[0];
+    const name = fileSafe(labels.get(design.labelId)?.name ?? first ?? 'label');
+    download(new Blob([JSON.stringify(plainDesign(), null, 2)], { type: 'application/json' }), `${name}${JSON_EXT}`);
   };
   $('btn-labels').onclick = () => showLibrary();
   $('row-mode').onchange = (e) => {
@@ -4423,9 +4430,8 @@ function wire() {
     e.target.value = '';
     if (!file) return;
     try {
-      const text = await file.text();
-      const found = parseLabelFile(text, file.name);
-      if (found.length > 1 || JSON.parse(text).kind) {
+      const { labels: found, multi } = await readLabels(new Uint8Array(await file.arrayBuffer()), file.name);
+      if (multi) {
         // Several labels in one file go to My labels.
         for (const l of found) labels.save({ name: l.name, design: l.design, thumb: thumbnail(l.design) });
         showBanner(`Imported ${found.length} label${found.length === 1 ? '' : 's'} into My labels.`);
@@ -4519,6 +4525,16 @@ function thumbnail(d) {
   }
 }
 
+// The label as printed, as a PNG with its design inside (a .labelweb.png).
+async function labelPng(d) {
+  const m = MODELS[d.printer] ?? model();
+  const med = m.media.find((x) => x.id === d.medium) ?? m.media[0];
+  const plain = JSON.parse(JSON.stringify(d));
+  const { display } = renderView(filledDesign(plain, labelRuns(plain, 1)[0]), m, med);
+  const blob = await new Promise((r) => bitmapToCanvas(display).toBlob(r, 'image/png'));
+  return embedInPng(new Uint8Array(await blob.arrayBuffer()), JSON.stringify(plain));
+}
+
 function describeDesign(d) {
   const m = MODELS[d.printer];
   const med = m?.media.find((x) => x.id === d.medium);
@@ -4561,6 +4577,7 @@ function showLibrary(tab) {
     describe: describeDesign,
     download,
     thumbnail,
+    labelPng,
     onOpen(d, labelId) {
       design = { ...newDesign(), ...JSON.parse(JSON.stringify(d)) };
       if (labelId) design.labelId = labelId;

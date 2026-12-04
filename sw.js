@@ -23,6 +23,7 @@ const FILES = [
   'src/fields.js',
   'src/help.js',
   'src/icons.js',
+  'src/labelfile.js',
   'src/layout.js',
   'src/library.js',
   'src/lucide.js',

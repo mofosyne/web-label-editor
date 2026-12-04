@@ -3,6 +3,8 @@
 // history, kept in this browser. Each entry stores the design and a small
 // thumbnail.
 
+import { readLabels, makeZip, fileSafe, PNG_EXT, JSON_EXT } from './labelfile.js';
+
 const LABELS_KEY = 'web-label-editor:labels';
 const HISTORY_KEY = 'web-label-editor:history';
 export const HISTORY_LIMIT = 50;
@@ -76,36 +78,6 @@ export const history = {
   },
 };
 
-// ---------- files: download and import ----------
-
-const BULK_KIND = 'web-label-editor-labels';
-const fileSafe = (name) => (String(name).trim().replace(/[^\p{L}\p{N}._-]+/gu, '-').replace(/^-+|-+$/g, '') || 'label');
-
-// One label as a design file: what File → Save to a file… makes and Open from
-// a file… reads. Many labels in one file: a list of named designs.
-export const labelFile = (l) => ({ name: `${fileSafe(l.name)}.json`, text: JSON.stringify(l.design, null, 2) });
-export const bulkFile = (list) => ({
-  name: 'my-labels.json',
-  text: JSON.stringify({
-    kind: BULK_KIND,
-    version: 1,
-    labels: list.map((l) => ({ name: l.name, updated: l.updated, design: l.design })),
-  }, null, 2),
-});
-
-// The labels in a file's text: a bulk file, or a single design (named after
-// the file). Throws if it is neither.
-export function parseLabelFile(text, fileName = 'Label') {
-  const d = JSON.parse(text);
-  if (d?.kind === BULK_KIND && Array.isArray(d.labels)) {
-    const found = d.labels.filter((l) => l && Array.isArray(l.design?.items));
-    if (!found.length) throw new Error('no labels in it');
-    return found.map((l) => ({ name: String(l.name ?? 'Label'), design: l.design }));
-  }
-  if (Array.isArray(d?.items)) return [{ name: fileName.replace(/\.json$/i, '') || 'Label', design: d }];
-  throw new Error('not a label file');
-}
-
 // ---------- dialog ----------
 
 function el(tag, attrs = {}, ...children) {
@@ -133,17 +105,38 @@ function card({ thumb, title, lines, actions, current }) {
 }
 
 // ctx: { tab, currentLabelId, describe(design) -> string, onOpen(design, labelId|null), onChanged(),
-//        download(blob, name), thumbnail(design) -> dataURL|null }
+//        download(blob, name), thumbnail(design) -> dataURL|null,
+//        labelPng(design) -> Promise<Uint8Array> (the label's PNG with the design inside) }
 export function openLibrary(dialog, ctx) {
   let tab = ctx.tab ?? 'labels';
   let note = '';
-  const save = (f, type = 'application/json') => ctx.download(new Blob([f.text], { type }), f.name);
+  const save = (bytes, name, type) => ctx.download(new Blob([bytes], { type }), name);
+  const busy = async (what) => {
+    note = 'Preparing the files…';
+    render();
+    try { await what(); note = ''; } catch (err) { note = `Could not download: ${err.message}`; }
+    render();
+  };
+  const downloadOne = (l) => busy(async () => save(await ctx.labelPng(l.design), `${fileSafe(l.name)}${PNG_EXT}`, 'image/png'));
+  const downloadJson = (l) => save(JSON.stringify(l.design, null, 2), `${fileSafe(l.name)}${JSON_EXT}`, 'application/json');
+  const downloadAll = () => busy(async () => {
+    const used = new Set();
+    const files = [];
+    for (const l of labels.list()) {
+      let base = fileSafe(l.name);
+      for (let n = 2; used.has(base.toLowerCase()); n++) base = `${fileSafe(l.name)}-${n}`;
+      used.add(base.toLowerCase());
+      files.push({ name: `${base}${PNG_EXT}`, data: await ctx.labelPng(l.design) });
+    }
+    save(makeZip(files), 'my-labels.zip', 'application/zip');
+  });
   const importFiles = async (files) => {
     let added = 0;
     const failed = [];
     for (const file of files) {
       try {
-        for (const l of parseLabelFile(await file.text(), file.name)) {
+        const { labels: found } = await readLabels(new Uint8Array(await file.arrayBuffer()), file.name);
+        for (const l of found) {
           labels.save({ name: l.name, design: l.design, thumb: ctx.thumbnail?.(l.design) ?? null });
           added++;
         }
@@ -177,7 +170,8 @@ export function openLibrary(dialog, ctx) {
           actions: [
             button('Open', () => { dialog.close(); ctx.onOpen(l.design, l.id); }, 'primary'),
             button('Use as template', () => { dialog.close(); ctx.onOpen(l.design, null); }),
-            button('Download', () => save(labelFile(l))),
+            button('Download', () => downloadOne(l)),
+            button('.json', () => downloadJson(l)),
             button('Rename…', () => {
               const name = prompt('Name', l.name);
               if (name?.trim()) { labels.rename(l.id, name.trim()); render(); }
@@ -207,12 +201,12 @@ export function openLibrary(dialog, ctx) {
         : el('p', { className: 'empty', textContent: `Labels you print appear here (the last ${HISTORY_LIMIT}), so you can reprint or adjust them later.` });
     }
 
-    const picker = el('input', { type: 'file', accept: 'application/json,.json', multiple: true, hidden: true });
+    const picker = el('input', { type: 'file', accept: 'image/png,.png,.zip,application/zip,application/json,.json', multiple: true, hidden: true });
     picker.onchange = () => { const files = [...picker.files]; picker.value = ''; importFiles(files); };
     const fileRow = tab === 'labels'
       ? el('div', { className: 'row' },
         button('Import from files…', () => picker.click(), 'primary'),
-        button('Download all', () => save(bulkFile(labels.list()))),
+        button('Download all (zip)', downloadAll),
         picker)
       : null;
     if (fileRow && !labels.list().length) fileRow.children[1].disabled = true;
