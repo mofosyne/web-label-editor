@@ -2862,12 +2862,40 @@ function addText() {
   });
 }
 
+// Pasted or opened pictures are shrunk to at most 1200 px (a screenshot can
+// be several thousand and would bloat the saved label) and sized to fit the
+// label. Transparent pixels print as white, so a picture that is only
+// transparent or white says so rather than being added as an invisible item.
+const MAX_IMAGE_PX = 1200;
 function addImage(file) {
-  const reader = new FileReader();
-  reader.onload = () => {
-    addItem({ type: 'image', src: reader.result, ...placeNew(usableMm(), usableMm()), w: round1(usableMm()), threshold: 128, dither: false, invert: false });
+  const url = URL.createObjectURL(file);
+  const img = new Image();
+  img.onerror = () => { URL.revokeObjectURL(url); alert('That image could not be read.'); };
+  img.onload = () => {
+    URL.revokeObjectURL(url);
+    const scale = Math.min(1, MAX_IMAGE_PX / Math.max(img.naturalWidth, img.naturalHeight));
+    const cw = Math.max(1, Math.round(img.naturalWidth * scale));
+    const ch = Math.max(1, Math.round(img.naturalHeight * scale));
+    const c = document.createElement('canvas');
+    c.width = cw;
+    c.height = ch;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    g.drawImage(img, 0, 0, cw, ch);
+    const px = g.getImageData(0, 0, cw, ch).data;
+    let ink = false;
+    for (let i = 0; i < px.length; i += 4) {
+      if (px[i + 3] > 32 && px[i] + px[i + 1] + px[i + 2] < 600) { ink = true; break; }
+    }
+    const aspect = ch / cw;
+    const room = usableMm();
+    // Across the label the picture must fit; along it, it may run on.
+    const w = round1(Math.max(1, growsDown() ? Math.min(room, 60) : Math.min(room / aspect, 100)));
+    addItem({
+      type: 'image', src: c.toDataURL('image/png'), ...placeNew(w * aspect, w), w, threshold: 128, dither: false, invert: false,
+    });
+    if (!ink) alert('That picture is transparent or white, so it will print blank. Try Invert, or use a picture with dark parts.');
   };
-  reader.readAsDataURL(file);
+  img.src = url;
 }
 
 // Shape ▾: a rectangle as tall as the label (across), a rounded one, a
@@ -3136,7 +3164,27 @@ function buildProps() {
     kind.className = 'kind';
     kind.textContent = item.type;
     const where = mode() === 'separate' && laneCount() > 1 ? `L${laneOf(item) + 1} ` : '';
-    li.append(kind, where + describe(item));
+    const text = document.createElement('span');
+    text.className = 'row-text';
+    text.textContent = where + describe(item);
+    const rowButton = (icon, title, fn) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'icon row-btn';
+      b.title = title;
+      b.ariaLabel = title;
+      b.append(svgIcon(UI_ICONS[icon]));
+      b.onclick = (e) => { e.stopPropagation(); fn(); };
+      return b;
+    };
+    li.append(kind, text);
+    if (['text', 'image'].includes(item.type)) {
+      li.append(rowButton('turn', 'Turn a quarter clockwise', () => {
+        selectedId = item.id;
+        setRotation(item, ((quarterTurns(item) + 1) % 4) * 90);
+      }));
+    }
+    li.append(rowButton('bin', 'Delete this item', () => deleteItem(item)));
     if (!itemVisible(item, mode(), laneCount())) li.classList.add('hidden-item');
     li.onclick = () => { selectedId = item.id; activeLane = laneOf(item); refresh({ props: true }); };
     return li;
@@ -3214,6 +3262,7 @@ function buildProps() {
         : [num('Size (mm)', 'size', 0.1, 0.5)]),
       field('Align', 'align', { type: 'select', choices: [['left', 'Left'], ['center', 'Centre'], ['right', 'Right']] }),
       rotateField(item),
+      turnButton(item),
       field('Bold', 'bold', { type: 'checkbox' }),
       field('Italic', 'italic', { type: 'checkbox' }),
     );
@@ -3223,6 +3272,8 @@ function buildProps() {
       field('Threshold', 'threshold', { type: 'range', min: 1, max: 254, step: 1 }),
       field('Dither (for photos)', 'dither', { type: 'checkbox' }),
       field('Invert', 'invert', { type: 'checkbox' }),
+      rotateField(item),
+      turnButton(item),
     );
   } else if (item.type === 'qr') {
     panel.append(
@@ -3348,6 +3399,16 @@ function rotateField(item) {
   sel.onchange = () => setRotation(item, Number(sel.value));
   l.append(sel);
   return l;
+}
+
+// A plain button beside the Rotate menu, so turning is one click.
+function turnButton(item) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'turn-btn';
+  b.append(svgIcon(UI_ICONS.turn), ' Turn a quarter');
+  b.onclick = () => setRotation(item, ((quarterTurns(item) + 1) % 4) * 90);
+  return b;
 }
 
 function setRotation(item, degrees) {
@@ -3803,11 +3864,12 @@ function onPaste(e) {
     } catch { /* fall through to plain text */ }
   }
   const text = data.getData('text/plain');
-  if (clipboard && text === clipboard.text && !data.files.length) {
+  if (clipboard && text === clipboard.text && !data.files.length && ![...data.items].some((i) => i.kind === 'file')) {
     pasteItems(clipboard.items);
     return;
   }
-  const image = [...data.files].find((f) => f.type.startsWith('image/'));
+  const image = [...data.files].find((f) => f.type.startsWith('image/'))
+    ?? [...data.items].find((i) => i.kind === 'file' && i.type.startsWith('image/'))?.getAsFile();
   if (image) {
     addImage(image);
     return;

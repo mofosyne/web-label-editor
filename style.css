@@ -368,6 +368,14 @@ details.menu .menu-list a { color: inherit; text-decoration: none; padding: 7px 
 }
 .item-list li:hover { border-color: var(--border); }
 .item-list li.selected { border-color: var(--accent); }
+.item-list li { display: flex; align-items: center; gap: 4px; }
+.item-list .row-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.item-list .kind { flex: none; }
+.item-list .row-btn { flex: none; width: 24px; height: 24px; padding: 3px; opacity: .55; }
+.item-list li:hover .row-btn, .item-list li.selected .row-btn { opacity: 1; }
+.item-list .row-btn svg { width: 100%; height: 100%; }
+.turn-btn { display: inline-flex; align-items: center; gap: 6px; margin: 0 0 8px; }
+.turn-btn svg { width: 16px; height: 16px; }
 .item-list .kind { color: var(--muted); font-size: 11px; text-transform: uppercase; margin-right: 6px; }
 
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 8px; }

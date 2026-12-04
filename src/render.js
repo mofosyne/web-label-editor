@@ -161,7 +161,8 @@ export function itemBounds(ctx, item, dpmm) {
     const img = loadImage(item.src);
     const w = item.w * dpmm;
     const aspect = img ? img.naturalHeight / img.naturalWidth : 1;
-    return { x, y, w, h: w * aspect };
+    const h = w * aspect;
+    return quarterTurns(item) % 2 ? { x, y, w: h, h: w } : { x, y, w, h };
   }
   if (item.type === 'box') {
     return { x, y, w: item.w * dpmm, h: item.h * dpmm };
@@ -243,8 +244,9 @@ function drawImage(ctx, item, dpmm, onLoad) {
   const img = loadImage(item.src, onLoad);
   if (!img) return;
   const b = itemBounds(ctx, item, dpmm);
-  const w = Math.max(1, Math.round(b.w));
-  const h = Math.max(1, Math.round(b.h));
+  const q = quarterTurns(item);
+  const w = Math.max(1, Math.round(q % 2 ? b.h : b.w));
+  const h = Math.max(1, Math.round(q % 2 ? b.w : b.h));
   const tmp = document.createElement('canvas');
   tmp.width = w;
   tmp.height = h;
@@ -277,11 +279,16 @@ function drawImage(ctx, item, dpmm, onLoad) {
       }
       const v = black ? 0 : 255;
       id.data[i * 4] = id.data[i * 4 + 1] = id.data[i * 4 + 2] = v;
-      id.data[i * 4 + 3] = col[3] ?? 255;
+      id.data[i * 4 + 3] = 255;
     }
   }
   t.putImageData(id, 0, 0);
-  ctx.drawImage(tmp, Math.round(b.x), Math.round(b.y));
+  if (!q) { ctx.drawImage(tmp, Math.round(b.x), Math.round(b.y)); return; }
+  ctx.save();
+  ctx.translate(Math.round(b.x + b.w / 2), Math.round(b.y + b.h / 2));
+  ctx.rotate((q * Math.PI) / 2);
+  ctx.drawImage(tmp, -w / 2, -h / 2);
+  ctx.restore();
 }
 
 function drawCode(ctx, item, dpmm, sx = 1) {
