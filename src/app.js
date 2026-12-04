@@ -3292,6 +3292,7 @@ function buildProps() {
   } else if (item.type === 'image') {
     panel.append(
       imagePreview(item),
+      maskButton(item),
       num('Width (mm)', 'w', 0.5, 1),
       field('Threshold', 'threshold', { type: 'range', min: 1, max: 254, step: 1 }),
       field('Dither (for photos)', 'dither', { type: 'checkbox' }),
@@ -3453,6 +3454,125 @@ function imagePreview(item) {
   // Follows the sliders and boxes of the panel.
   queueMicrotask(() => wrap.closest('#item-props')?.addEventListener('input', draw));
   return wrap;
+}
+
+// "Paint out parts…": draw over what should not print (a background, a
+// border, a stray mark); those areas become blank paper before the picture is
+// reduced to black and white. Kept as a transparent PNG (item.mask) the size
+// of the picture, white where painted.
+function maskButton(item) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'mask-btn';
+  b.textContent = item.mask ? 'Edit painted-out parts…' : 'Paint out parts…';
+  b.onclick = () => openMaskEditor(item);
+  return b;
+}
+
+function openMaskEditor(item) {
+  const dialog = $('mask-dialog');
+  const el = (tag, props = {}, ...kids) => {
+    const e = Object.assign(document.createElement(tag), props);
+    e.append(...kids);
+    return e;
+  };
+  const img = new Image();
+  img.onload = () => {
+    const W = img.naturalWidth;
+    const H = img.naturalHeight;
+    // The mask, at the picture's own size; white where painted out.
+    const mask = document.createElement('canvas');
+    mask.width = W;
+    mask.height = H;
+    const mg = mask.getContext('2d');
+    const done = () => {
+      if (!item.mask) return Promise.resolve();
+      return new Promise((r) => { const m = new Image(); m.onload = () => { mg.drawImage(m, 0, 0); r(); }; m.src = item.mask; });
+    };
+    const view = el('canvas', { width: W, height: H, className: 'mask-view' });
+    view.style.touchAction = 'none';
+    const vg = view.getContext('2d');
+    const paint = () => {
+      vg.clearRect(0, 0, W, H);
+      vg.fillStyle = '#fff';
+      vg.fillRect(0, 0, W, H);
+      vg.drawImage(img, 0, 0);
+      // Painted-out areas show as translucent red over the picture.
+      const tint = document.createElement('canvas');
+      tint.width = W;
+      tint.height = H;
+      const tg = tint.getContext('2d');
+      tg.drawImage(mask, 0, 0);
+      tg.globalCompositeOperation = 'source-in';
+      tg.fillStyle = 'rgba(220, 0, 0, .55)';
+      tg.fillRect(0, 0, W, H);
+      vg.drawImage(tint, 0, 0);
+    };
+    let mode = 'erase';
+    const size = el('input', { type: 'range', min: 1, max: 100, value: 20, ariaLabel: 'Brush size' });
+    const modes = [['erase', 'Paint out'], ['restore', 'Bring back']].map(([v, t]) => {
+      const r = el('input', { type: 'radio', name: 'mask-mode', checked: v === mode });
+      r.onchange = () => { mode = v; };
+      return el('label', { className: 'inline' }, r, ` ${t}`);
+    });
+    const stroke = (x0, y0, x1, y1) => {
+      mg.save();
+      mg.globalCompositeOperation = mode === 'erase' ? 'source-over' : 'destination-out';
+      mg.strokeStyle = '#fff';
+      mg.lineCap = 'round';
+      mg.lineJoin = 'round';
+      mg.lineWidth = (Number(size.value) / 100) * Math.max(W, H) * 0.25 + 2;
+      mg.beginPath();
+      mg.moveTo(x0, y0);
+      mg.lineTo(x1, y1);
+      mg.stroke();
+      mg.restore();
+      paint();
+    };
+    let prev = null;
+    const at = (e) => {
+      const r = view.getBoundingClientRect();
+      return [((e.clientX - r.left) / r.width) * W, ((e.clientY - r.top) / r.height) * H];
+    };
+    view.onpointerdown = (e) => {
+      view.setPointerCapture(e.pointerId);
+      prev = at(e);
+      stroke(...prev, ...prev);
+    };
+    view.onpointermove = (e) => {
+      if (!prev) return;
+      const p = at(e);
+      stroke(...prev, ...p);
+      prev = p;
+    };
+    view.onpointerup = view.onpointercancel = () => { prev = null; };
+    const close = el('button', { type: 'button', className: 'close', textContent: '×', ariaLabel: 'Close' });
+    close.onclick = () => dialog.close();
+    const apply = el('button', { type: 'button', className: 'primary', textContent: 'Done' });
+    apply.onclick = () => {
+      const px = mg.getImageData(0, 0, W, H).data;
+      let any = false;
+      for (let i = 3; i < px.length; i += 4) if (px[i]) { any = true; break; }
+      if (any) item.mask = mask.toDataURL('image/png');
+      else delete item.mask;
+      dialog.close();
+      refresh({ props: true });
+    };
+    const clear = el('button', { type: 'button', textContent: 'Clear all' });
+    clear.onclick = () => { mg.clearRect(0, 0, W, H); paint(); };
+    const cancel = el('button', { type: 'button', textContent: 'Cancel' });
+    cancel.onclick = () => dialog.close();
+    dialog.replaceChildren(
+      el('header', {}, el('h2', { textContent: 'Paint out parts of the picture' }), close),
+      el('p', { className: 'note', textContent: 'Drag over anything that should not print: it turns red and is left blank. '
+        + 'The rest is still reduced to black and white by the Threshold.' }),
+      el('div', { className: 'mask-tools' }, ...modes, el('label', {}, 'Brush ', size)),
+      el('div', { className: 'mask-stage' }, view),
+      el('div', { className: 'row' }, apply, clear, cancel),
+    );
+    done().then(() => { paint(); if (!dialog.open) dialog.showModal(); });
+  };
+  img.src = item.src;
 }
 
 // A plain button beside the Rotate menu, so turning is one click.

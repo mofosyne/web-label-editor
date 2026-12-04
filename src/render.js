@@ -254,6 +254,9 @@ export function thresholdedImage(item, w, h, onLoad) {
   t.fillStyle = '#fff';
   t.fillRect(0, 0, w, h);
   t.drawImage(img, 0, 0, w, h);
+  // Areas the user painted out (white strokes) are left blank paper.
+  const mask = item.mask ? loadImage(item.mask, onLoad) : null;
+  if (mask) t.drawImage(mask, 0, 0, w, h);
   const id = t.getImageData(0, 0, w, h);
   const lum = new Float32Array(w * h);
   for (let i = 0; i < w * h; i++) {
