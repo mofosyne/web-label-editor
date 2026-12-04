@@ -486,3 +486,10 @@ aside h3.sub { font-size: 12px; font-weight: 600; color: var(--muted); margin: 8
 .pick .star[aria-pressed="true"] { color: #e0a100; }
 .pick .star[aria-pressed="true"] svg { fill: currentColor; }
 .pick .star:disabled { opacity: .4; }
+
+.image-preview { display: flex; gap: 8px; margin: 0 0 10px; }
+.image-preview figure { flex: 1; margin: 0; text-align: center; font-size: 11px; color: var(--muted); }
+.image-preview img, .image-preview canvas {
+  display: block; width: 100%; height: auto; max-height: 120px; object-fit: contain;
+  background: repeating-conic-gradient(#ddd 0 25%, #fff 0 50%) 0 0 / 12px 12px; border: 1px solid var(--border);
+}

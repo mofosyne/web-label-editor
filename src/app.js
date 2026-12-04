@@ -3,7 +3,7 @@ import { MODELS, mediumMargins } from './printers/models.js';
 import { LANGUAGES, LANGUAGE_NAMES, printerRecord, encodePbm } from './printers/generic.js';
 import { ALL_ICONS, ICON_GROUPS, SYMBOLS } from './icons.js';
 import { UI_ICONS } from './lucide.js';
-import { renderDesign, bitmapToCanvas, itemError, quarterTurns, userMarginsMm } from './render.js';
+import { renderDesign, thresholdedImage, bitmapToCanvas, itemError, quarterTurns, userMarginsMm } from './render.js';
 import {
   parseData, usedFields, hasFields, usesData, chosenRows, fieldValues, fillItems, labelRuns, counterText, COUNTER,
   fieldTag, toTsv, EXAMPLES, DATA_FORMATS, formatData, dataFormat, withHeader, withoutHeader, looksHeaderless,
@@ -3291,6 +3291,7 @@ function buildProps() {
     );
   } else if (item.type === 'image') {
     panel.append(
+      imagePreview(item),
       num('Width (mm)', 'w', 0.5, 1),
       field('Threshold', 'threshold', { type: 'range', min: 1, max: 254, step: 1 }),
       field('Dither (for photos)', 'dither', { type: 'checkbox' }),
@@ -3342,6 +3343,7 @@ function buildProps() {
     return b;
   };
   row.append(
+    btn('Delete', () => deleteItem(item)),
     btn('Centre across', () => {
       const b = last.bounds[design.items.indexOf(item)];
       if (!b) return;
@@ -3422,6 +3424,35 @@ function rotateField(item) {
   sel.onchange = () => setRotation(item, Number(sel.value));
   l.append(sel);
   return l;
+}
+
+// The picture as added, beside how it will print (black and white, from the
+// threshold and dither settings), so a picture that comes out blank can be seen.
+function imagePreview(item) {
+  const wrap = document.createElement('div');
+  wrap.className = 'image-preview';
+  const original = Object.assign(document.createElement('img'), { src: item.src, alt: 'The picture as added' });
+  const printed = document.createElement('canvas');
+  printed.setAttribute('role', 'img');
+  printed.setAttribute('aria-label', 'The picture as it will print');
+  const figure = (el, caption) => {
+    const f = document.createElement('figure');
+    f.append(el, Object.assign(document.createElement('span'), { textContent: caption }));
+    return f;
+  };
+  wrap.append(figure(original, 'As added'), figure(printed, 'As printed'));
+  const draw = () => {
+    const w = 120;
+    const h = original.naturalWidth ? Math.round((w * original.naturalHeight) / original.naturalWidth) : w;
+    printed.width = w;
+    printed.height = h;
+    const t = thresholdedImage(item, w, h, draw);
+    if (t) printed.getContext('2d').drawImage(t, 0, 0);
+  };
+  original.onload = draw;
+  // Follows the sliders and boxes of the panel.
+  queueMicrotask(() => wrap.closest('#item-props')?.addEventListener('input', draw));
+  return wrap;
 }
 
 // A plain button beside the Rotate menu, so turning is one click.

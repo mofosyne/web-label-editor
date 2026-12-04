@@ -240,13 +240,13 @@ function drawText(ctx, item, dpmm) {
 
 // Draw the image already reduced to pure black/white so the global
 // threshold does not alter it.
-function drawImage(ctx, item, dpmm, onLoad) {
+// The picture reduced to pure black and white at w × h dots, as it prints
+// (transparent areas count as white paper). null until it has loaded.
+export function thresholdedImage(item, w, h, onLoad) {
   const img = loadImage(item.src, onLoad);
-  if (!img) return;
-  const b = itemBounds(ctx, item, dpmm);
-  const q = quarterTurns(item);
-  const w = Math.max(1, Math.round(q % 2 ? b.h : b.w));
-  const h = Math.max(1, Math.round(q % 2 ? b.w : b.h));
+  if (!img) return null;
+  w = Math.max(1, Math.round(w));
+  h = Math.max(1, Math.round(h));
   const tmp = document.createElement('canvas');
   tmp.width = w;
   tmp.height = h;
@@ -283,6 +283,16 @@ function drawImage(ctx, item, dpmm, onLoad) {
     }
   }
   t.putImageData(id, 0, 0);
+  return tmp;
+}
+
+function drawImage(ctx, item, dpmm, onLoad) {
+  const b = itemBounds(ctx, item, dpmm);
+  const q = quarterTurns(item);
+  const w = Math.max(1, Math.round(q % 2 ? b.h : b.w));
+  const h = Math.max(1, Math.round(q % 2 ? b.w : b.h));
+  const tmp = thresholdedImage(item, w, h, onLoad);
+  if (!tmp) return;
   if (!q) { ctx.drawImage(tmp, Math.round(b.x), Math.round(b.y)); return; }
   ctx.save();
   ctx.translate(Math.round(b.x + b.w / 2), Math.round(b.y + b.h / 2));
