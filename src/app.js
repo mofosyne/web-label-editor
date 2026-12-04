@@ -3,7 +3,7 @@ import { MODELS, mediumMargins } from './printers/models.js';
 import { LANGUAGES, LANGUAGE_NAMES, printerRecord, encodePbm } from './printers/generic.js';
 import { ALL_ICONS, ICON_GROUPS, SYMBOLS } from './icons.js';
 import { UI_ICONS } from './lucide.js';
-import { renderDesign, thresholdedImage, bitmapToCanvas, itemError, quarterTurns, userMarginsMm } from './render.js';
+import { renderDesign, thresholdedImage, imageGeometry, bitmapToCanvas, itemError, quarterTurns, userMarginsMm } from './render.js';
 import {
   parseData, usedFields, hasFields, usesData, chosenRows, fieldValues, fillItems, labelRuns, counterText, COUNTER,
   fieldTag, toTsv, EXAMPLES, DATA_FORMATS, formatData, dataFormat, withHeader, withoutHeader, looksHeaderless,
@@ -3252,9 +3252,11 @@ function buildProps() {
       l.append(input);
     }
     input.addEventListener('input', () => {
+      const keep = keepImageInPlace(item);
       if (attrs.type === 'checkbox') item[key] = input.checked;
       else if (attrs.type === 'number' || attrs.type === 'range') item[key] = parseFloat(input.value) || 0;
       else item[key] = input.value;
+      keep();
       refresh();
       if (['text', 'w', 'h', 'data', 'symbology', 'ecc'].includes(key)) updateListLabel();
       if (['data', 'symbology', 'ecc', 'size', 'module'].includes(key)) updateCodeInfo();
@@ -3298,6 +3300,7 @@ function buildProps() {
       field('Bloom: thicken lines (mm)', 'bloom', { type: 'range', min: 0, max: 1, step: 0.05 }),
       field('Dither (for photos)', 'dither', { type: 'checkbox' }),
       field('Invert', 'invert', { type: 'checkbox' }),
+      field('Box covers the whole picture (don\'t trim)', 'fullBox', { type: 'checkbox' }),
       rotateField(item),
       turnButton(item),
     );
@@ -3551,11 +3554,13 @@ function openMaskEditor(item) {
     close.onclick = () => dialog.close();
     const apply = el('button', { type: 'button', className: 'primary', textContent: 'Done' });
     apply.onclick = () => {
+      const keep = keepImageInPlace(item);
       const px = mg.getImageData(0, 0, W, H).data;
       let any = false;
       for (let i = 3; i < px.length; i += 4) if (px[i]) { any = true; break; }
       if (any) item.mask = mask.toDataURL('image/png');
       else delete item.mask;
+      keep();
       dialog.close();
       refresh({ props: true });
     };
@@ -3574,6 +3579,20 @@ function openMaskEditor(item) {
     done().then(() => { paint(); if (!dialog.open) dialog.showModal(); });
   };
   img.src = item.src;
+}
+
+// An image's x, y is the corner of the box around what prints, and that box
+// moves when the threshold, bloom or mask change; so the picture stays where
+// it is, call this before the change and the result after it.
+function keepImageInPlace(item) {
+  if (item.type !== 'image') return () => {};
+  const off = () => { const g = imageGeometry(item, 1); return [g.b.x - g.ox, g.b.y - g.oy]; };
+  const [x0, y0] = off();
+  return () => {
+    const [x1, y1] = off();
+    item.x = round1(item.x - x0 + x1);
+    item.y = round1(item.y - y0 + y1);
+  };
 }
 
 // A plain button beside the Rotate menu, so turning is one click.
@@ -3813,7 +3832,14 @@ function onPointerMove(e) {
   const it = drag.item;
   if (drag.resize) {
     const o = labelOrigin(it);
-    RESIZERS[it.type](it, Math.max(1, round1(pt.x - o.x - it.x)), Math.max(1, round1(pt.y - o.y - it.y)));
+    let w = Math.max(1, round1(pt.x - o.x - it.x));
+    const h = Math.max(1, round1(pt.y - o.y - it.y));
+    if (it.type === 'image') {
+      // The box is only the part that prints: scale the whole picture by the same factor.
+      const b = last?.bounds[design.items.indexOf(it)];
+      if (b) w = round1(it.w * (w / (b.w / last.dpmm)));
+    }
+    RESIZERS[it.type](it, w, h);
     refresh();
     return;
   }

@@ -152,18 +152,89 @@ function iconPath(name) {
   return iconPaths.get(name);
 }
 
+// The part of a picture that prints, as fractions of it (unrotated): the
+// black left after the mask, threshold and bloom, with a little margin and
+// never smaller than MIN_IMAGE_MM. The whole picture until it has loaded,
+// when nothing prints, or when the item asks to keep its whole box.
+const MIN_IMAGE_MM = 3;
+const PAD_IMAGE_MM = 0.3;
+const trimCache = new WeakMap();
+const WHOLE = { x0: 0, y0: 0, x1: 1, y1: 1 };
+function trimRect(item, aspect) {
+  if (item.fullBox) return WHOLE;
+  const img = loadImage(item.src);
+  if (!img || (item.mask && !loadImage(item.mask))) return WHOLE;
+  const sig = [item.threshold, item.dither, item.invert, item.bloom, item.w, aspect].join();
+  const hit = trimCache.get(item);
+  if (hit && hit.src === item.src && hit.mask === item.mask && hit.sig === sig) return hit.rect;
+  const sw = aspect > 1 ? Math.max(1, Math.round(200 / aspect)) : 200;
+  const sh = aspect > 1 ? 200 : Math.max(1, Math.round(200 * aspect));
+  const c = thresholdedImage(item, sw, sh);
+  const px = c.getContext('2d').getImageData(0, 0, sw, sh).data;
+  let x0 = sw;
+  let y0 = sh;
+  let x1 = -1;
+  let y1 = -1;
+  for (let y = 0; y < sh; y++) {
+    for (let x = 0; x < sw; x++) {
+      if (px[(y * sw + x) * 4] === 0) {
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+      }
+    }
+  }
+  let rect = WHOLE;
+  if (x1 >= 0) {
+    const mmX = 1 / Math.max(0.1, item.w);
+    const mmY = mmX / aspect;
+    const grow = (a, b, mm) => {
+      let lo = a - PAD_IMAGE_MM * mm;
+      let hi = b + PAD_IMAGE_MM * mm;
+      const need = MIN_IMAGE_MM * mm;
+      if (hi - lo < need) { const m = (lo + hi) / 2; lo = m - need / 2; hi = m + need / 2; }
+      if (lo < 0) { hi = Math.min(1, hi - lo); lo = 0; }
+      if (hi > 1) { lo = Math.max(0, lo - (hi - 1)); hi = 1; }
+      return [Math.max(0, lo), Math.min(1, hi)];
+    };
+    const [rx0, rx1] = grow(x0 / sw, (x1 + 1) / sw, mmX);
+    const [ry0, ry1] = grow(y0 / sh, (y1 + 1) / sh, mmY);
+    rect = { x0: rx0, y0: ry0, x1: rx1, y1: ry1 };
+  }
+  trimCache.set(item, { src: item.src, mask: item.mask, sig, rect });
+  return rect;
+}
+
+// Where an image is: `b`, the box of what prints (the item's x, y is its
+// top-left); the whole picture, turned, starts at ox, oy; wu × hu is the
+// picture unturned and q its quarter turns. All in dots.
+export function imageGeometry(item, dpmm) {
+  const img = loadImage(item.src);
+  const wu = item.w * dpmm;
+  const hu = img ? wu * (img.naturalHeight / img.naturalWidth) : wu;
+  const q = quarterTurns(item);
+  const t = trimRect(item, hu / wu);
+  // The trim turned with the picture (clockwise about its centre).
+  const corners = [[t.x0, t.y0], [t.x1, t.y0], [t.x1, t.y1], [t.x0, t.y1]].map(([u, v]) => [
+    [u, v], [1 - v, u], [1 - u, 1 - v], [v, 1 - u],
+  ][q]);
+  const xs = corners.map((c) => c[0]);
+  const ys = corners.map((c) => c[1]);
+  const FW = q % 2 ? hu : wu;
+  const FH = q % 2 ? wu : hu;
+  const r = { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
+  const x = item.x * dpmm;
+  const y = item.y * dpmm;
+  return { b: { x, y, w: (r.x1 - r.x0) * FW, h: (r.y1 - r.y0) * FH }, ox: x - r.x0 * FW, oy: y - r.y0 * FH, FW, FH, wu, hu, q };
+}
+
 // Item bounds in dots, relative to the printable strip.
 export function itemBounds(ctx, item, dpmm) {
   const x = item.x * dpmm;
   const y = item.y * dpmm;
   if (item.type === 'text') return textLayout(ctx, item, dpmm).box;
-  if (item.type === 'image') {
-    const img = loadImage(item.src);
-    const w = item.w * dpmm;
-    const aspect = img ? img.naturalHeight / img.naturalWidth : 1;
-    const h = w * aspect;
-    return quarterTurns(item) % 2 ? { x, y, w: h, h: w } : { x, y, w, h };
-  }
+  if (item.type === 'image') return imageGeometry(item, dpmm).b;
   if (item.type === 'box') {
     return { x, y, w: item.w * dpmm, h: item.h * dpmm };
   }
@@ -320,17 +391,20 @@ export function thresholdedImage(item, w, h, onLoad) {
 }
 
 function drawImage(ctx, item, dpmm, onLoad) {
-  const b = itemBounds(ctx, item, dpmm);
-  const q = quarterTurns(item);
-  const w = Math.max(1, Math.round(q % 2 ? b.h : b.w));
-  const h = Math.max(1, Math.round(q % 2 ? b.w : b.h));
-  const tmp = thresholdedImage(item, w, h, onLoad);
+  const g = imageGeometry(item, dpmm);
+  const tmp = thresholdedImage(item, g.wu, g.hu, onLoad);
   if (!tmp) return;
-  if (!q) { ctx.drawImage(tmp, Math.round(b.x), Math.round(b.y)); return; }
   ctx.save();
-  ctx.translate(Math.round(b.x + b.w / 2), Math.round(b.y + b.h / 2));
-  ctx.rotate((q * Math.PI) / 2);
-  ctx.drawImage(tmp, -w / 2, -h / 2);
+  ctx.beginPath();
+  ctx.rect(g.b.x, g.b.y, g.b.w, g.b.h);
+  ctx.clip();
+  if (!g.q) {
+    ctx.drawImage(tmp, Math.round(g.ox), Math.round(g.oy));
+  } else {
+    ctx.translate(Math.round(g.ox + g.FW / 2), Math.round(g.oy + g.FH / 2));
+    ctx.rotate((g.q * Math.PI) / 2);
+    ctx.drawImage(tmp, -tmp.width / 2, -tmp.height / 2);
+  }
   ctx.restore();
 }
 
