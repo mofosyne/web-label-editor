@@ -135,6 +135,9 @@ function pTouch({ name, status, devices, productId, maxTapeMm = 24, quirks = {},
       const medium = this.media.find((m) => m.statusMm === parsed.tapeMm) ?? null;
       return { ...parsed, mediumId: medium?.id ?? null };
     },
+    awaitPrinted(transport, pages, timeoutMs) {
+      return awaitBrotherJob(transport, parseStatus, pages, timeoutMs);
+    },
   };
 }
 
@@ -187,7 +190,40 @@ function brotherQL(name, { editorLite = false, status = 'experimental' } = {}) {
         && (m.continuous || Math.round(m.lengthMm) === parsed.lengthMm));
       return { ...parsed, mediumId: matches[0]?.id ?? null, mediumIds: matches.map((m) => m.id) };
     },
+    awaitPrinted(transport, pages, timeoutMs) {
+      return awaitBrotherJob(transport, parseQLStatus, pages, timeoutMs);
+    },
   };
+}
+
+// Brother printers report on a job by themselves: a status message of type
+// "printing completed" (1) after each page, or "error occurred" (2) with the
+// reason (cutter jam, end of tape…); phase changes (6) and notifications (5)
+// come in between. Reads them until every page is done or one fails.
+// Returns { done: pages completed, errors } or, if the printer said nothing
+// in time, { done, errors: [], silent: true }.
+export const STATUS_COMPLETED = 0x01;
+export const STATUS_ERROR = 0x02;
+export async function awaitBrotherJob(transport, parse, pages, timeoutMs, firstWordMs = 8000) {
+  const deadline = Date.now() + timeoutMs;
+  let done = 0;
+  let heard = false;
+  while (done < pages) {
+    // One read at a time, each waiting as long as allowed: a read given up
+    // early on USB would swallow the next message. A printer that says
+    // nothing at the start of the job isn't going to.
+    const left = Math.min(deadline - Date.now(), heard ? Infinity : firstWordMs);
+    if (left <= 0) break;
+    let buf;
+    try { buf = await transport.read(32, left); } catch { break; }
+    if (!buf?.length) { if (!heard) break; continue; }
+    const s = parse(buf);
+    if (!s) continue;
+    heard = true;
+    if (s.statusType === STATUS_ERROR) return { done, errors: s.errors.length ? s.errors : ['Unknown error'] };
+    if (s.statusType === STATUS_COMPLETED) done++;
+  }
+  return { done, errors: [], silent: done < pages };
 }
 
 // Model ids are kept stable: saved designs refer to them.

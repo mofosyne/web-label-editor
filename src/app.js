@@ -2171,7 +2171,9 @@ async function print() {
       }
     }
     if (!(await checkTapeBeforePrint())) return;
-    await sendRows(batch ? batchRows(batch) : rowsFor(copies));
+    const pages = await sendRows(batch ? batchRows(batch) : rowsFor(copies));
+    const problem = await printerVerdict(pages);
+    if (problem) { showBanner(problem); return; }
     recordPrint(copies);
     const next = batch ? advanceCounter(batch.length) : '';
     if (model().status !== 'tested') {
@@ -2705,19 +2707,34 @@ async function sendRows(rows, med = medium()) {
   // A print server with its own driver takes each label as a bitmap.
   if (transport.accepts === 'pbm') {
     for (const row of rows) await transport.write(encodePbm(jobBitmap(row.bitmap, row.geo, model(), shift)));
-    return;
+    return 0; // a print server reports nothing back (yet)
   }
   // Printers that take several pages per job get all the copies at once.
   if (model().encodePages) {
     const bitmaps = new Map(rows.map((row) => [row, jobBitmap(row.bitmap, row.geo, model(), shift)]));
     await transport.write(model().encodePages(rows.map((row) => bitmaps.get(row)), med, opts));
-    return;
+    return rows.length;
   }
   const jobs = new Map(); // identical rows share one encoded job
   for (const row of rows) {
     if (!jobs.has(row)) jobs.set(row, model().encode(jobBitmap(row.bitmap, row.geo, model(), shift), med, opts));
     await transport.write(jobs.get(row));
   }
+  return rows.length;
+}
+
+// After a job, what the printer said about it (Brother printers report each
+// page). Returns a sentence about a problem, or '' if it printed or the
+// printer said nothing.
+async function printerVerdict(pages) {
+  if (!pages || transport?.server || !model().awaitPrinted) return '';
+  setPrintLabel('Printing…');
+  // Generous: a long strip of tape over Bluetooth takes a while.
+  const result = await model().awaitPrinted(transport, pages, 15000 + pages * 8000);
+  if (!result.errors.length) return '';
+  const which = pages > 1 ? ` on label ${result.done + 1} of ${pages}` : '';
+  return `The printer reported a problem${which}: ${result.errors.join(', ')}. `
+    + 'Check the tape and the cassette (a jam can crumple the tape inside), then print again.';
 }
 
 // Prints a hardware test pattern over the whole label (margins ignored).
@@ -2734,7 +2751,8 @@ async function printTestPattern(pattern) {
     const { bitmap, length } = renderDesign(test, model(), rowMedium);
     const a = adjust();
     const geo = viewGeometry(model(), rowMedium, { length, feed: feedDots(a.feedMm, model(), dpmm), across: Math.round(a.acrossMm * dpmm) });
-    await sendRows([{ bitmap, geo }], rowMedium);
+    const problem = await printerVerdict(await sendRows([{ bitmap, geo }], rowMedium));
+    if (problem) { showBanner(problem); return; }
     showBanner(pattern === 'grid'
       ? 'Grid sent. X is numbered from the end that came out first, Y from the top edge. If X line n is at n + d mm, set Feed X to −d (at n − d mm, +d); a Y line gives Across Y the same way.'
       : 'Full black sent. The black area is everything the printer can reach on this label.');
@@ -2743,6 +2761,7 @@ async function printTestPattern(pattern) {
     else showBanner(`Print failed: ${err.message}`);
   } finally {
     await transport?.release();
+    setPrintLabel(printText());
   }
 }
 

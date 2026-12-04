@@ -131,6 +131,7 @@ export function parseQLStatus(buf) {
   const continuous = type === 0x0a || type === 0x4a;
   const dieCut = type === 0x0b || type === 0x4b;
   return {
+    statusType: buf[18],
     tapeMm: buf[10],
     lengthMm: buf[17],
     continuous,

@@ -118,6 +118,7 @@ export function parseStatus(buf) {
   if (tapeColor.code === 0xf1) warnings.push('Stencil tape loaded');
 
   return {
+    statusType: buf[18],
     tapeMm: buf[10],
     mediaType,
     tapeColor,
