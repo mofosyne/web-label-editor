@@ -200,8 +200,9 @@ function tips() {
       li(b('Save as roll…'), ' stores a calibration for one roll (handy for third-party labels) with a short ID to write '
         + 'on it. Its calibration code sets the roll up on another computer.')),
     el('h3', { textContent: 'Your designs' }),
-    p('The ', b('My labels'), ' button keeps your saved labels (open one, or use it as a template for a new label) and the '
-      + 'history of what you printed, so you can reprint it. They and the current design are kept in this browser; use ',
+    p(b('My labels'), ' keeps your saved labels: open one, use it as a template for a new label, download them '
+      + '(one .labelweb.png each, or all in a zip) or import them. ', b('History'), ' lists what you printed, so you '
+      + 'can reprint it. They and the current design are kept in this browser; use ',
     b('File'), ' → ', b('Save to a file…'), ' / ', b('Open from a file…'), ' for copies you can back up or share. Source code, issues and the full '
       + 'guide: ', link(REPO_URL, 'GitHub'), '.'),
   ];

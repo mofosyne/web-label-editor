@@ -4548,7 +4548,8 @@ function wire() {
     const name = fileSafe(labels.get(design.labelId)?.name ?? first ?? 'label');
     download(new Blob([JSON.stringify(plainDesign(), null, 2)], { type: 'application/json' }), `${name}${JSON_EXT}`);
   };
-  $('btn-labels').onclick = () => showLibrary();
+  $('btn-labels').onclick = () => showLibrary('labels');
+  $('btn-history').onclick = () => showLibrary('history');
   $('row-mode').onchange = (e) => {
     if (e.target.value === 'separate') unlinkLanes();
     else setRowMode(e.target.value);

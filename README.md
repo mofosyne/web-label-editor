@@ -311,12 +311,15 @@ The app has its own welcome page and **Help** with the same information.
 - **Tape detection** (P-touch, QL): the printer reports the loaded tape; the
   app switches to it, previews in the tape's colours (P-touch), and stops a
   print if the tape changed or the printer reports a problem.
-- **My labels and history** (*My labels* button; *Save* or Ctrl+S saves):
+- **My labels** (*My labels* button; *Save* or Ctrl+S saves):
   save designs under a name with a thumbnail, reopen them, or use one as a template for a new label.
-  Every print is recorded in a history (the last 50), so you can reprint or
-  adjust past labels. Both are kept in the browser.
-- **Files** (*File* menu, top right): *Save file* / *Open file* for designs
-  as JSON, to back up or share; *Download PNG* exports the label at the
+  Download one as a `.labelweb.png` (a picture of the label with the design
+  inside) or all of them as a zip, and import them again.
+- **History** (*History* button): every print is recorded (the last 50), so
+  you can reprint or adjust past labels. Both are kept in the browser.
+- **Files** (*File* menu, top right): *Save to a file* makes a
+  `.labelweb.png` (the label as a picture, with the design inside; *Save as
+  .json* for plain JSON) and *Open from a file* reads either, or a zip of them; *Download PNG* exports the label at the
   printer's resolution; *New design* starts over.
 - **Printer settings** (collapsed in the left panel, its options summed up
   on its heading): darkness, print quality, cutting, the printer's notes,

@@ -108,7 +108,8 @@ function card({ thumb, title, lines, actions, current }) {
 //        download(blob, name), thumbnail(design) -> dataURL|null,
 //        labelPng(design) -> Promise<Uint8Array> (the label's PNG with the design inside) }
 export function openLibrary(dialog, ctx) {
-  let tab = ctx.tab ?? 'labels';
+  // My labels and the print history are separate dialogs (their own buttons).
+  const tab = ctx.tab ?? 'labels';
   let note = '';
   const save = (bytes, name, type) => ctx.download(new Blob([bytes], { type }), name);
   const busy = async (what) => {
@@ -149,12 +150,6 @@ export function openLibrary(dialog, ctx) {
     render();
   };
   const render = () => {
-    const tabs = el('div', { className: 'tabs', role: 'tablist' }, ...[['labels', 'My labels'], ['history', 'History']].map(([id, name]) => {
-      const t = button(name, () => { tab = id; render(); }, id === tab ? 'tab active' : 'tab');
-      t.setAttribute('role', 'tab');
-      t.setAttribute('aria-selected', String(id === tab));
-      return t;
-    }));
     const close = button('×', () => dialog.close(), 'close');
     close.ariaLabel = 'Close';
 
@@ -212,8 +207,7 @@ export function openLibrary(dialog, ctx) {
     if (fileRow && !labels.list().length) fileRow.children[1].disabled = true;
 
     dialog.replaceChildren(
-      el('header', {}, el('h2', { textContent: 'My labels & history' }), close),
-      tabs,
+      el('header', {}, el('h2', { textContent: tab === 'labels' ? 'My labels' : 'Print history' }), close),
       el('div', { className: 'about-body' }, body),
       note && tab === 'labels' ? el('p', { className: 'note', role: 'status', textContent: note }) : null,
       fileRow,

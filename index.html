@@ -22,7 +22,8 @@
       <label class="copies">Copies <input id="copies" type="number" min="1" max="99" value="1"></label>
       <button id="btn-print" class="primary" data-icon="print" disabled>Print</button>
       <button id="btn-save" data-icon="save">Save</button>
-      <button id="btn-labels" data-icon="labels">My labels</button>
+      <button id="btn-labels" data-icon="labels" title="Your saved labels: open, use as a template, download or import">My labels</button>
+      <button id="btn-history" data-icon="history" title="Labels you printed, to reprint or adjust">History</button>
       <details class="menu" id="file-menu">
         <summary data-icon="file">File ▾</summary>
         <div class="menu-list" role="menu">
@@ -185,7 +186,7 @@
   <dialog id="flag-dialog" class="help flag" aria-label="Cable flag"></dialog>
   <dialog id="symbol-dialog" class="help symbols" aria-label="Symbols and icons"></dialog>
   <dialog id="about-dialog" class="help about" aria-label="Welcome and help"></dialog>
-  <dialog id="library-dialog" class="help about library" aria-label="My labels and print history"></dialog>
+  <dialog id="library-dialog" class="help about library" aria-label="My labels or print history"></dialog>
   <dialog id="screen-dialog" class="help screen" aria-label="Calibrate the screen for actual size"></dialog>
 
   <script type="module" src="src/app.js"></script>
