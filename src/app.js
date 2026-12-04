@@ -3297,7 +3297,7 @@ function buildProps() {
       maskButton(item),
       num('Width (mm)', 'w', 0.5, 1),
       field('Threshold', 'threshold', { type: 'range', min: 1, max: 254, step: 1 }),
-      field('Bloom: thicken lines (mm)', 'bloom', { type: 'range', min: 0, max: 1, step: 0.05 }),
+      bloomField(item),
       field('Dither (for photos)', 'dither', { type: 'checkbox' }),
       field('Invert', 'invert', { type: 'checkbox' }),
       field('Box covers the whole picture (don\'t trim)', 'fullBox', { type: 'checkbox' }),
@@ -3593,6 +3593,27 @@ function keepImageInPlace(item) {
     item.x = round1(item.x - x0 + x1);
     item.y = round1(item.y - y0 + y1);
   };
+}
+
+// Bloom: thickens the lines that pass the threshold. The slider is finer at
+// the start (its position squared), where a hair's breadth matters.
+function bloomField(item) {
+  const l = document.createElement('label');
+  const out = document.createElement('span');
+  const show = () => { out.textContent = ` ${(item.bloom ?? 0).toFixed(2)} mm`; };
+  l.append('Bloom: thicken lines', out);
+  const input = Object.assign(document.createElement('input'), { type: 'range', min: 0, max: 100, step: 1 });
+  input.value = Math.round(Math.sqrt(Math.min(1, item.bloom ?? 0)) * 100);
+  input.oninput = () => {
+    const keep = keepImageInPlace(item);
+    item.bloom = Math.round((input.value / 100) ** 2 * 1000) / 1000;
+    keep();
+    show();
+    refresh();
+  };
+  show();
+  l.append(input);
+  return l;
 }
 
 // A plain button beside the Rotate menu, so turning is one click.

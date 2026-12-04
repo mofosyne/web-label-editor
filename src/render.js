@@ -311,28 +311,42 @@ function drawText(ctx, item, dpmm) {
 
 // Draw the image already reduced to pure black/white so the global
 // threshold does not alter it.
-// Black dots (1) grown by `r` dots in every direction: a square dilation done
-// along the rows, then down the columns.
+// Black dots (1) grown by `r` dots (fractions allowed) in every direction, as
+// a disc: each row offset dy reaches sideways by the disc's half-width there.
 function bloomed(ink, w, h, r) {
-  const pass = (src, along, across, step, stride) => {
-    const out = new Uint8Array(w * h);
-    for (let a = 0; a < across; a++) {
-      let last = -Infinity;
-      const base = a * stride;
-      // Forward: ink within r before; backward: ink within r after.
-      for (let k = 0; k < along; k++) {
-        if (src[base + k * step]) last = k;
-        if (k - last <= r) out[base + k * step] = 1;
+  const maxD = Math.floor(r);
+  // Rows dilated sideways by k dots, made once per distinct k.
+  const sideways = new Map();
+  const wide = (k) => {
+    if (!sideways.has(k)) {
+      const out = new Uint8Array(w * h);
+      for (let y = 0; y < h; y++) {
+        const row = y * w;
+        let last = -Infinity;
+        for (let x = 0; x < w; x++) {
+          if (ink[row + x]) last = x;
+          if (x - last <= k) out[row + x] = 1;
+        }
+        last = Infinity;
+        for (let x = w - 1; x >= 0; x--) {
+          if (ink[row + x]) last = x;
+          if (last - x <= k) out[row + x] = 1;
+        }
       }
-      last = Infinity;
-      for (let k = along - 1; k >= 0; k--) {
-        if (src[base + k * step]) last = k;
-        if (last - k <= r) out[base + k * step] = 1;
-      }
+      sideways.set(k, out);
     }
-    return out;
+    return sideways.get(k);
   };
-  return pass(pass(ink, w, h, 1, w), h, w, w, 1);
+  const out = new Uint8Array(w * h);
+  for (let dy = -maxD; dy <= maxD; dy++) {
+    const src = wide(Math.floor(Math.sqrt(r * r - dy * dy)));
+    for (let y = Math.max(0, -dy); y < Math.min(h, h - dy); y++) {
+      const from = y * w;
+      const to = (y + dy) * w;
+      for (let x = 0; x < w; x++) if (src[from + x]) out[to + x] = 1;
+    }
+  }
+  return out;
 }
 
 // The picture reduced to pure black and white at w × h dots, as it prints
@@ -380,8 +394,8 @@ export function thresholdedImage(item, w, h, onLoad) {
     }
   }
   // Bloom: every black dot spreads by this many mm, thickening thin lines.
-  const reach = Math.round(Math.max(0, item.bloom ?? 0) * (w / Math.max(0.1, item.w)));
-  const dots = reach ? bloomed(ink, w, h, reach) : ink;
+  const reach = Math.max(0, item.bloom ?? 0) * (w / Math.max(0.1, item.w));
+  const dots = reach >= 0.5 ? bloomed(ink, w, h, reach) : ink;
   for (let i = 0; i < w * h; i++) {
     id.data[i * 4] = id.data[i * 4 + 1] = id.data[i * 4 + 2] = dots[i] ? 0 : 255;
     id.data[i * 4 + 3] = 255;
