@@ -3013,6 +3013,29 @@ function flagLayout({ flagMm, cableMm, turn }) {
   };
 }
 
+// A small picture of a flag type: above, the strip as printed (two flags,
+// the wrap between them round the cable); below, folded round the cable.
+function flagDiagram(turned) {
+  const txt = (x, y, rot) => `<text x="${x}" y="${y}" font-size="11" font-weight="700" text-anchor="middle" `
+    + `dominant-baseline="central"${rot ? ` transform="rotate(90 ${x} ${y})"` : ''}>ABC</text>`;
+  const strip = `<rect x="4" y="6" width="152" height="30" rx="2" fill="#fff" stroke="currentColor"/>`
+    + `<rect x="62" y="6" width="36" height="30" fill="currentColor" opacity=".08"/>`
+    + `<line x1="62" y1="6" x2="62" y2="36" stroke="currentColor" stroke-dasharray="2 2" opacity=".6"/>`
+    + `<line x1="98" y1="6" x2="98" y2="36" stroke="currentColor" stroke-dasharray="2 2" opacity=".6"/>`
+    + `<text x="80" y="21" font-size="8" text-anchor="middle" dominant-baseline="central" opacity=".7">wrap</text>`
+    + txt(33, 21, turned) + txt(127, 21, turned);
+  // Folded: the cable end on, the flag standing off it, both flags pressed
+  // together. A turned flag is short and reads downwards.
+  const fw = turned ? 34 : 64;
+  const fh = turned ? 30 : 18;
+  const fy = 68 - fh / 2;
+  const folded = `<circle cx="34" cy="68" r="9" fill="currentColor" opacity=".25" stroke="currentColor"/>`
+    + `<rect x="34" y="${fy}" width="${fw}" height="${fh}" rx="1" fill="#fff" stroke="currentColor"/>`
+    + txt(34 + fw / 2, 68, turned)
+    + `<text x="128" y="68" font-size="8" text-anchor="middle" dominant-baseline="central" opacity=".7">folded</text>`;
+  return `<svg viewBox="0 0 160 88" aria-hidden="true" fill="currentColor" font-family="sans-serif">${strip}${folded}</svg>`;
+}
+
 function openFlagDialog() {
   const dialog = $('flag-dialog');
   const el = (tag, props = {}, ...kids) => {
@@ -3026,9 +3049,26 @@ function openFlagDialog() {
   const num = (v, min, step) => el('input', { type: 'number', value: String(v), min: String(min), step: String(step) });
   const cable = num(prev.cableMm ?? 6, 0.5, 0.5);
   const flag = num(prev.flagMm ?? 30, 8, 1);
-  const dir = el('select', {});
-  dir.add(new Option('Along the flag', 'along', false, !prev.turn));
-  dir.add(new Option('Across the flag (turned)', 'across', false, !!prev.turn));
+  // The flag types as pictures to pick from: the printed strip, and the flag
+  // folded round the cable.
+  const dir = { value: prev.turn ? 'across' : 'along' };
+  const types = el('div', { className: 'flag-types', role: 'radiogroup', ariaLabel: 'Flag type' });
+  const pick = (value) => {
+    dir.value = value;
+    for (const c of types.children) c.setAttribute('aria-checked', String(c.dataset.value === value));
+    update();
+  };
+  for (const [value, title, hint] of [
+    ['along', 'Along the flag', 'Text runs the length of the flag: for longer names.'],
+    ['across', 'Across the flag', 'Text turned a quarter: short, tall flags that stand off a bundle.'],
+  ]) {
+    const card = el('button', { type: 'button', className: 'flag-type', role: 'radio' });
+    card.dataset.value = value;
+    card.innerHTML = flagDiagram(value === 'across');
+    card.append(el('strong', { textContent: title }), el('span', { textContent: hint }));
+    card.onclick = () => pick(value);
+    types.append(card);
+  }
   const sum = el('p', { className: 'note', role: 'status' });
   const values = () => ({
     text: text.value,
@@ -3042,8 +3082,8 @@ function openFlagDialog() {
     sum.textContent = `Label length: 2 × ${v.flagMm} + π × ${v.cableMm} = ${len.toFixed(1)} mm `
       + `(two ${v.flagMm} mm flags, ${(Math.PI * v.cableMm).toFixed(1)} mm round the cable).`;
   };
-  for (const i of [text, cable, flag, dir]) i.oninput = i.onchange = update;
-  update();
+  for (const i of [text, cable, flag]) i.oninput = i.onchange = update;
+  pick(dir.value);
   const close = el('button', { type: 'button', className: 'close', textContent: '×', ariaLabel: 'Close' });
   close.onclick = () => dialog.close();
   const make = el('button', { type: 'button', className: 'primary', textContent: flagItems().length ? 'Update flag' : 'Make flag' });
@@ -3078,7 +3118,7 @@ function openFlagDialog() {
     ...(dieCut ? [el('p', { className: 'note warn', textContent: 'This label has a fixed length: pick a tape or continuous roll for flags.' })] : []),
     field('Text', text),
     el('div', { className: 'grid2' }, field('Cable diameter (mm)', cable), field('Flag length (mm)', flag)),
-    field('Text direction', dir),
+    el('div', { className: 'flag-pick' }, el('span', { className: 'flag-pick-label', textContent: 'Flag type' }), types),
     sum,
     el('div', { className: 'row' }, make, cancel),
   );
