@@ -808,7 +808,7 @@ function draw() {
     ctx.fill();
   }
   drawRulers(selBounds, feed);
-  placeLaneButtons(scale);
+  placeLaneButtons(scale, cssW, cssH);
   placeChips(scale, cssW, cssH, selBounds);
 
   const lenMm = geo.length / dpmm;
@@ -1020,7 +1020,7 @@ function drawFeedStub(ctx, o) {
 // back to label 1. Rebuilt only when the layout changes, so a click isn't
 // lost to a redraw.
 let laneButtonsKey = '';
-function placeLaneButtons(scale) {
+function placeLaneButtons(scale, cssW, cssH) {
   const box = $('lane-buttons');
   const slots = last.slots.filter((s) => s.lane > 0);
   const key = `${last.mode}|${slots.map((s) => s.lane).join()}`;
@@ -1032,24 +1032,69 @@ function placeLaneButtons(scale) {
       b.className = 'lane-button';
       b.dataset.lane = s.lane;
       if (last.mode === 'separate') {
-        b.textContent = '🔗 Same as label 1';
-        b.title = 'Print label 1\'s design on every label of the row again (this label\'s items are kept, hidden)';
+        b.dataset.full = '🔗 Same as label 1';
+        b.dataset.short = '🔗';
+        b.title = 'Same as label 1: print label 1\'s design on every label of the row again (this label\'s items are kept, hidden)';
         b.onclick = () => setRowMode('same');
       } else {
-        b.textContent = '🔓 Edit separately';
-        b.title = 'Give this label its own design, starting from a copy of label 1';
+        b.dataset.full = '🔓 Edit separately';
+        b.dataset.short = '🔓';
+        b.title = 'Edit separately: give this label its own design, starting from a copy of label 1';
         b.onclick = () => unlinkLanes();
       }
+      b.ariaLabel = b.title;
+      b.textContent = b.dataset.full;
       return b;
     }));
   }
   const canvas = $('canvas');
+  const x0 = canvas.offsetLeft + viewOrigin.x;
+  const y0 = canvas.offsetTop + viewOrigin.y;
+  placed = [];
   for (const b of box.children) {
     const s = last.slots[Number(b.dataset.lane)];
-    b.style.left = `${canvas.offsetLeft + viewOrigin.x + (s.label.x + s.label.w) * scale - 4}px`;
-    b.style.top = `${canvas.offsetTop + viewOrigin.y + s.label.y * scale + 4}px`;
+    const L = labelPx(s, scale);
+    // On a small label, just the icon, put beside the label where it covers
+    // no label; on a big one, the full button in its top-right corner.
+    const small = smallLabel(s, scale);
+    const text = small ? b.dataset.short : b.dataset.full;
+    if (b.textContent !== text) b.textContent = text;
+    b.classList.toggle('compact', small);
+    let at = { x: L.x + L.w - 4 - b.offsetWidth, y: L.y + 4 };
+    if (small) {
+      const w = b.offsetWidth || 28;
+      const h = b.offsetHeight || 20;
+      at = freeSpot([
+        { x: L.x + L.w - w, y: L.y - h - 3 }, // above, at its right end
+        { x: L.x + L.w + 3, y: L.y },         // right of it
+        { x: L.x + L.w - w, y: L.y + L.h + 3 }, // below
+      ], w, h, cssW, cssH, scale) ?? { x: L.x + L.w - w - 2, y: L.y + 2 };
+    }
+    b.style.transform = 'none';
+    b.style.left = `${x0 + at.x}px`;
+    b.style.top = `${y0 + at.y}px`;
+    placed.push({ x: at.x, y: at.y, w: b.offsetWidth, h: b.offsetHeight });
   }
 }
+
+// Canvas buttons already placed this frame (view px), for the next to avoid.
+let placed = [];
+// A label's own area in view px.
+const labelPx = (slot, scale) => ({ x: slot.label.x * scale, y: slot.label.y * scale, w: slot.label.w * scale, h: slot.label.h * scale });
+// The first spot of a w × h button that covers no label and no button
+// placed already, and stays near the canvas; null if none does.
+function freeSpot(spots, w, h, cssW, cssH, scale) {
+  const hits = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  const labelsPx = last.slots.map((sl) => labelPx(sl, scale));
+  return spots.find((p) => {
+    const r = { x: p.x, y: p.y, w, h };
+    if (p.x < -40 || p.y < -30 || p.x + w > cssW + 40 || p.y + h > cssH + 30) return false;
+    return !labelsPx.some((l) => hits(r, l)) && !placed.some((q) => hits(r, q));
+  }) ?? null;
+}
+
+// A label too small on screen for the canvas buttons to sit on it in full.
+const smallLabel = (slot, scale) => slot.label.w * scale < 200 || slot.label.h * scale < 120;
 
 // Small Auto toggles on the canvas: beside the end grip of a label on a
 // roll (Auto length), and beside the selected text's corner handle (Auto
@@ -1068,6 +1113,7 @@ function placeChips(scale, cssW, cssH, selBounds) {
     // Just past the grip: below the right end, or right of the bottom end.
     len.style.left = `${x0 + (last.portrait ? cssW / 2 - 36 : cssW - 40)}px`;
     len.style.top = `${y0 + cssH + 8}px`;
+    placed.push({ x: last.portrait ? cssW / 2 - 36 : cssW - 40, y: cssH + 8, w: len.offsetWidth, h: len.offsetHeight });
   }
   const chip = $('chip-text-auto');
   const item = selected();
@@ -1079,8 +1125,30 @@ function placeChips(scale, cssW, cssH, selBounds) {
         : 'Click for Auto size: the text fills its box, growing or shrinking with it')
       : (item.fit ? 'Auto size: fills the label\'s safe area across, and follows it when the label or margins change. Click to keep this size.'
         : 'Click for Auto size: fill the label\'s safe area across, and follow it when the label or margins change');
-    chip.style.left = `${x0 + (selBounds.x + selBounds.w) * scale + 12}px`;
-    chip.style.top = `${y0 + (selBounds.y + selBounds.h) * scale - 8}px`;
+    // On a small label: a compact "A", moved off the labels so the design
+    // stays visible; otherwise beside the corner handle.
+    const slot = last.slots.find((sl) => sl.lane === last.lanes[design.items.indexOf(item)]);
+    const small = slot && smallLabel(slot, scale);
+    const text = small ? 'A' : 'Auto size';
+    if (chip.textContent !== text) chip.textContent = text;
+    chip.ariaLabel = 'Auto size';
+    chip.classList.toggle('compact', !!small);
+    let at = { x: (selBounds.x + selBounds.w) * scale + 12, y: (selBounds.y + selBounds.h) * scale - 8 };
+    if (small) {
+      const L = labelPx(slot, scale);
+      const w = chip.offsetWidth || 24;
+      const h = chip.offsetHeight || 18;
+      const sx = Math.min((selBounds.x + selBounds.w) * scale, L.x + L.w);
+      const sy = Math.min((selBounds.y + selBounds.h) * scale, L.y + L.h);
+      at = freeSpot([
+        { x: L.x + L.w + 3, y: sy - h / 2 },  // right of the label, level with the handle
+        { x: sx - w / 2, y: L.y + L.h + 3 },  // below it, under the handle
+        { x: L.x - w - 3, y: sy - h / 2 },    // left of it
+        { x: sx - w / 2, y: L.y - h - 3 },    // above it
+      ], w, h, cssW, cssH, scale) ?? at;
+    }
+    chip.style.left = `${x0 + at.x}px`;
+    chip.style.top = `${y0 + at.y}px`;
   }
 }
 

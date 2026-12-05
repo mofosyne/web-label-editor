@@ -300,6 +300,8 @@ dialog.screen .row input[type="range"] { flex: 1; }
   border-radius: 999px;
   box-shadow: 0 1px 3px rgba(0, 0, 0, .25);
 }
+.lane-button.compact, .canvas-chip.compact { padding: 1px 6px; min-width: 22px; opacity: .85; }
+.lane-button.compact:hover, .canvas-chip.compact:hover { opacity: 1; }
 .canvas-chip[aria-pressed="true"] { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
 /* In-place text editor, laid over the item on the label. */
 textarea.inplace {
