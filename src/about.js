@@ -120,6 +120,8 @@ function tips() {
   return [
     el('h3', { textContent: 'Keyboard' }),
     el('ul', {},
+      li(b('Drag'), ': items snap to the edges and centres of other items and of the safe area (pink guides); hold ',
+        b('Alt'), ' to place freely.'),
       li(b('Ctrl+C / Ctrl+X / Ctrl+V'), ': copy, cut, paste items. Paste text or images from other apps too.'),
       li(b('Ctrl+D'), ': duplicate. ', b('Delete'), ': remove. ', b('Arrows'), ': nudge 0.1 mm (Shift: 1 mm).'),
       li(b('Ctrl+S'), ': save to My labels.'),
