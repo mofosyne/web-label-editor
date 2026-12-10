@@ -4088,6 +4088,19 @@ function onPointerDown(e) {
     // Resizing by hand ends Auto size (a text's box stays fitted).
     if (handled.type !== 'text') handled.fit = false;
     drag = { item: handled, resize: true };
+    if (handled.type === 'image') {
+      // How the box (trimmed to the ink, see imageGeometry) grows with the
+      // picture's width: roughly box = slope × width + extra, once past its
+      // minimum size. Measured at two larger sizes, so the drag can set the
+      // width that puts the box's corner under the pointer.
+      const size = (w) => { const b = imageGeometry({ ...handled, w }, 1).b; return Math.max(b.w, b.h); };
+      const w1 = handled.w * 3;
+      const w2 = handled.w * 6;
+      const f1 = size(w1);
+      const f2 = size(w2);
+      drag.slope = (f2 - f1) / (w2 - w1);
+      drag.extra = f1 - drag.slope * w1;
+    }
     $('canvas').setPointerCapture(e.pointerId);
     return;
   }
@@ -4133,9 +4146,12 @@ function onPointerMove(e) {
     let w = Math.max(1, round1(pt.x - o.x - it.x));
     const h = Math.max(1, round1(pt.y - o.y - it.y));
     if (it.type === 'image') {
-      // The box is only the part that prints: scale the whole picture by the same factor.
-      const b = last?.bounds[design.items.indexOf(it)];
-      if (b) w = round1(it.w * (w / (b.w / last.dpmm)));
+      // The width whose box reaches the pointer, from the growth measured
+      // when the drag started. (Not by scaling with the box's size now: the
+      // box has a minimum size, so it doesn't grow in step with the picture,
+      // and scaling by it ran away.)
+      const off = Math.max(pt.x - o.x - it.x, pt.y - o.y - it.y);
+      w = Math.min(1000, Math.max(1, round1((off - drag.extra) / Math.max(0.01, drag.slope))));
     }
     RESIZERS[it.type](it, w, h);
     refresh();
