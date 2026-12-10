@@ -795,6 +795,24 @@ function draw() {
       ctx.fillRect(h.x, h.y, h.size, h.size);
     }
   }
+  // Snap guides while dragging, across the item's label.
+  for (const g of drag?.guides ?? []) {
+    const sl = last.slots.find((x) => x.lane === g.lane);
+    if (!sl) continue;
+    ctx.strokeStyle = '#e0368f';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    if (g.axis === 'x') {
+      const gx = Math.round((sl.ox + g.at * last.dpmm) * scale) + 0.5;
+      ctx.moveTo(gx, sl.label.y * scale);
+      ctx.lineTo(gx, (sl.label.y + sl.label.h) * scale);
+    } else {
+      const gy = Math.round((sl.oy + g.at * last.dpmm) * scale) + 0.5;
+      ctx.moveTo(sl.label.x * scale, gy);
+      ctx.lineTo((sl.label.x + sl.label.w) * scale, gy);
+    }
+    ctx.stroke();
+  }
   // The far end of a label on a roll, to drag (see lengthGripAt).
   if (!med.lengthDots) {
     const [gx, gy, gw, gh] = last.portrait ? [cssW / 2 - 16, cssH - 4, 32, 8] : [cssW - 4, cssH / 2 - 16, 8, 32];
@@ -4166,8 +4184,11 @@ function onPointerMove(e) {
   const ib = last.bounds[design.items.indexOf(it)];
   const slot = ib && last.slots.find((sl) => sl.lane === laneOf(it));
   const offset = ib && slot ? (k === 'x' ? ib.x - slot.ox : ib.y - slot.oy) / last.dpmm - it[k] : 0;
+  const before = { x: it.x, y: it.y };
   it.x = Math.round((pt.x - drag.dx) * 10) / 10;
   it.y = Math.round((pt.y - drag.dy) * 10) / 10;
+  // Edges and centres snap to other items and the safe area (Alt: no snapping).
+  drag.guides = ib && slot && !e.altKey ? snapItem(it, ib, slot, before) : [];
   if (autoRoll) {
     const anchor = portrait() ? itemMargins().top : itemMargins().left;
     if (it[k] + offset < anchor) it[k] = round1(anchor - offset);
@@ -4191,6 +4212,53 @@ function onPointerMove(e) {
     }
   }
   refresh();
+}
+
+// Snapping while dragging: the item's left, centre and right (and top,
+// middle and bottom) are pulled onto those of the other items on its label
+// and of the safe area when within a few screen pixels. Moves `it` and
+// returns the guides to draw: [{ axis: 'x' | 'y', at: mm, lane }].
+const SNAP_PX = 6;
+function snapItem(it, ib, slot, before) {
+  const dpmm = last.dpmm;
+  const lane = slot.lane;
+  // The item's bounds in label mm, where they are after this move.
+  const off = { x: (ib.x - slot.ox) / dpmm - before.x, y: (ib.y - slot.oy) / dpmm - before.y };
+  const me = { x: it.x + off.x, y: it.y + off.y, w: ib.w / dpmm, h: ib.h / dpmm };
+  const targets = { x: [], y: [] };
+  const add = (r) => {
+    targets.x.push(r.x, r.x + r.w / 2, r.x + r.w);
+    targets.y.push(r.y, r.y + r.h / 2, r.y + r.h);
+  };
+  design.items.forEach((other, i) => {
+    const b = last.bounds[i];
+    if (other === it || !b || last.lanes[i] !== lane) return;
+    add({ x: (b.x - slot.ox) / dpmm, y: (b.y - slot.oy) / dpmm, w: b.w / dpmm, h: b.h / dpmm });
+  });
+  // The safe area: along a roll still growing (Auto length) only its start.
+  const page = pageSize();
+  const mg = itemMargins(lane);
+  const safe = { x: mg.left, y: mg.top, w: page.w - mg.left - mg.right, h: page.h - mg.top - mg.bottom };
+  const growing = !medium().lengthDots && design.length.mode !== 'fixed';
+  targets.x.push(safe.x, ...(growing && !portrait() ? [] : [safe.x + safe.w / 2, safe.x + safe.w]));
+  targets.y.push(safe.y, ...(growing && portrait() ? [] : [safe.y + safe.h / 2, safe.y + safe.h]));
+  const reach = SNAP_PX / zoom;
+  const guides = [];
+  for (const [axis, size] of [['x', 'w'], ['y', 'h']]) {
+    const mine = [me[axis], me[axis] + me[size] / 2, me[axis] + me[size]];
+    let best = null;
+    for (const m of mine) {
+      for (const t of targets[axis]) {
+        const d = t - m;
+        if (Math.abs(d) <= reach && (!best || Math.abs(d) < Math.abs(best.d))) best = { d, at: t };
+      }
+    }
+    if (best) {
+      it[axis] = Math.round((it[axis] + best.d) * 100) / 100;
+      guides.push({ axis, at: best.at, lane });
+    }
+  }
+  return guides;
 }
 
 // Clicking text that is already selected (without dragging it) edits it in
