@@ -1,0 +1,40 @@
+/*
+	Pegg 0.23 - Linux support for Casio label printers.
+
+	Copyright (c) 2003,2004 Daniel Amkreutz, <daniel.amkreutz@tu-harburg.de>
+			  (c) 2004 Alex Perry, <alex@pamurray.com>
+
+	IMPORTANT NOTICE:
+
+	* This software was designed using data made available by and is
+	  released with the permission of CASIO COMPUTER CO., LTD.
+	* CASIO COMPUTER Co., LTD. assumes no responsibility for the content of
+	  this software.
+	* Please do not contact CASIO COMPUTER CO., LTD. with any inquiries
+	  concerning this software.
+
+	A large amount of code is borrowed from the libusb Documentation.
+	The communication API of the Printer has been greatly documented
+	and published by CASIO COMPUTER CO., LTD
+
+													Many Thanks.
+
+	This program is distributed in the hope that it will be useful,
+	but WITHOUT ANY WARRANTY; without even the implied warranty of
+	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+
+	This program is free software; you can redistribute it and/or modify
+	it under the terms of the GNU General Public License as published by
+	the Free Software Foundation; either version 2 of the License, or
+	(at your option) any later version.
+
+	You may use this program for whatever you want as long the above written
+	text remains.
+
+	FOR KP-C50:
+
+	If you want to test pegg with the KP-C50, some modifications may be
+	needed as described in comments.
+
+	Please support Pegg by testing it and reporting bugs.
+*/

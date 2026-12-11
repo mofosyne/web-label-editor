@@ -252,6 +252,9 @@ ones from `catalog/printers.rec` can.
 | `brother-ql-1100` | Brother QL-1100 | Brother QL raster | `ql-12`, `ql-29`, `ql-38`, `ql-50`, `ql-54`, `ql-62` … (29) |
 | `brother-ql-1110nwb` | Brother QL-1110NWB | Brother QL raster | `ql-12`, `ql-29`, `ql-38`, `ql-50`, `ql-54`, `ql-62` … (29) |
 | `brother-ql-1115nwb` | Brother QL-1115NWB | Brother QL raster | `ql-12`, `ql-29`, `ql-38`, `ql-50`, `ql-54`, `ql-62` … (29) |
+| `casio-kl-p1000` | Casio KL-P1000 | Casio / Pegg raster | `casio-xr-12`, `casio-xr-6`, `casio-xr-9`, `casio-xr-18` |
+| `casio-kp-c10` | Casio KP-C10 | Casio / Pegg raster | `casio-kp-13` |
+| `casio-kp-c50` | Casio KP-C50 | Casio / Pegg raster | `casio-kp-13` |
 | `zebra-gk420d` | Zebra GK420d / GK420t (ZPL) | ZPL | `custom` |
 | `zebra-gc420d` | Zebra GC420d / GC420t (ZPL) | ZPL | `custom` |
 | `zebra-gx420d` | Zebra GX420d / GX420t (ZPL) | ZPL | `custom` |

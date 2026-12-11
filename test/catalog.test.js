@@ -92,7 +92,9 @@ test('catalogue loader rejects broken records', () => {
   const base = '%rec: Medium\n\nId: x\nFamily: dymo-lw\nName: X\nKind: continuous\nWidthMm: 10\nSource: test\n';
   const others = '\nId: t\nFamily: brother-pt\nName: T\nKind: continuous\nWidthMm: 12\nPrintableDots: 76\nSource: test\n'
     + '\nId: q\nFamily: brother-ql\nName: Q\nKind: continuous\nWidthMm: 62\nPrintableDots: 696\nSource: test\n';
-  assert.doesNotThrow(() => applyCatalog(`${base}${others}`, freshModels()));
+  const casio = '\nId: c\nFamily: casio-kl\nName: Casio\nKind: continuous\nWidthMm: 12\nPrintableDots: 59\nSource: test\n'
+    + '\nId: k\nFamily: casio-kp\nName: KP\nKind: continuous\nWidthMm: 13\nPrintableDots: 64\nSource: test\n';
+  assert.doesNotThrow(() => applyCatalog(`${base}${others}${casio}`, freshModels()));
   assert.throws(() => applyCatalog(base, freshModels()), /no media for brother-pt/);
   assert.throws(() => applyCatalog(base.replace('dymo-lw', 'nope'), freshModels()), /unknown family/);
   assert.throws(() => applyCatalog(base.replace('WidthMm: 10', 'WidthMm: wide'), freshModels()), /not a number/);

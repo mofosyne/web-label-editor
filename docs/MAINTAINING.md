@@ -144,6 +144,14 @@ If the printer speaks ZPL, TSPL or ESC/POS raster, it needs no new encoder:
 it can go in `catalog/printers.rec` (section 1), or in `generic.js` if the
 language needs a variant.
 
+If the printer must answer each step of a job (the Casio KL-P1000 replies to
+every command and every block of raster data), give the model a
+`printJob(transport, bitmap, medium, opts)` that runs the whole conversation
+on the open transport, instead of `encode()`. See `src/printers/casio-pegg.js`
+and [docs/CASIO.md](CASIO.md). A WebUSB transfer cannot be cancelled, so a
+read that times out must keep its pending transfer for the next read, or a
+late reply is lost.
+
 ## Checks before merging
 
 ```sh

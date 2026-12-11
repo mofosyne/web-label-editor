@@ -32,6 +32,8 @@ const FAMILY_MEDIA = {
   'dymo-lw': 'LabelWriter labels',
   'brother-pt': 'TZe tape',
   'brother-ql': 'DK rolls and labels',
+  'casio-kl': 'XR tape',
+  'casio-kp': 'KP roll',
   generic: 'Any size you enter',
 };
 

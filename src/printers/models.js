@@ -13,12 +13,17 @@
 //   tested        printed on real hardware
 //   experimental  uses a protocol path checked against a reference
 //                 implementation, but not yet printed on this device
+//
+// `maxLengthDots` caps a continuous label's length (the editor warns past it).
+// `printJob(transport, bitmap, medium, opts)` replaces `encode()` for printers
+// that answer every block (Casio): it runs the job on the open transport.
 import { encodeLabelWriter } from './dymo-labelwriter.js';
 import {
   encodePTouch, initCommand, STATUS_REQUEST, parseStatus, HEAD_DOTS,
 } from './brother-ptouch.js';
 import { encodeQL, qlParams, parseQLStatus } from './brother-ql.js';
 import { genericPrinter } from './generic.js';
+import { printLabel as printCasio, MAX_ROWS as CASIO_MAX_ROWS, KP_ROWS } from './casio-pegg.js';
 
 // Print quality, on printers with a 300 x 600 dpi mode: twice the raster
 // lines along the feed, for barcode bars sized to 1/600 inch and smoother
@@ -226,6 +231,32 @@ export async function awaitBrotherJob(transport, parse, pages, timeoutMs, firstW
   return { done, errors: [], silent: done < pages };
 }
 
+// ---- Casio KP series (Pegg protocol, KP job) ----
+
+function casioKP(model, productId, extraNote = '') {
+  return {
+    brand: 'Casio',
+    name: `Casio ${model}`,
+    status: 'experimental',
+    devices: [{ name: `Casio ${model}`, status: 'experimental', connection: 'USB (WinUSB driver on Windows)', note: 'from Pegg and Casio\'s FA-B30 software; not yet tried' }],
+    family: 'casio-kp',
+    protocol: 'Casio / Pegg raster',
+    dpi: 200,
+    headDots: 64,
+    maxWidthMm: 13,
+    maxLengthDots: KP_ROWS, // a KP job is always 512 rows
+    transports: ['usb'],
+    usbFilters: [{ vendorId: 0x07cf, productId }],
+    media: [],
+    options: [],
+    note: `${extraNote}On Windows the printer needs the WinUSB driver (see the Casio guide). Labels are at most 65 mm long.`,
+    encode() { throw new Error('Casio printers answer every block, so they print over USB from this page, not from a byte stream.'); },
+    printJob(transport, bitmap) {
+      return printCasio(transport, bitmap, { job: 'kp' });
+    },
+  };
+}
+
 // Model ids are kept stable: saved designs refer to them.
 export const MODELS = {
   'dymo-lw450': labelWriter({
@@ -289,6 +320,53 @@ export const MODELS = {
   'brother-ql-1100': brotherQL('QL-1100'),
   'brother-ql-1110nwb': brotherQL('QL-1110NWB'),
   'brother-ql-1115nwb': brotherQL('QL-1115NWB'),
+
+  // Casio KL-P1000 over WebUSB (Pegg protocol, casio-pegg.js). The printer
+  // answers every command and every raster block, so a job is a
+  // conversation: printJob runs it on the live USB connection instead of
+  // sending encode()'s bytes. On Windows the printer needs the WinUSB driver
+  // (docs/CASIO.md).
+  'casio-kl-p1000': {
+    brand: 'Casio',
+    name: 'Casio KL-P1000',
+    // Tested on a real KL-P1000 under Windows 11: over WebUSB (WinUSB) on
+    // 9 mm tape, and earlier with the same protocol (then a Python server)
+    // on 6, 9 and 18 mm tape: text, system fonts, long labels, and the Grid
+    // and full-black test prints. Not yet tried: 12 mm tape, other systems.
+    status: 'tested',
+    devices: [{
+      name: 'Casio KL-P1000', status: 'tested', connection: 'USB (WinUSB driver on Windows)',
+      note: 'tested on Windows with 6, 9 and 18 mm tape; 12 mm and other systems not yet',
+    }, {
+      // Casio's FA-B30 software gives it the KL-P1000's USB ID, product type
+      // and tape table ("TYPE-A" beside the KL-P1000's "TYPE-A(2)").
+      name: 'Casio MP-1000', status: 'experimental', connection: 'USB (WinUSB driver on Windows)',
+      note: 'the same printer to the software as the KL-P1000; not yet tried',
+    }],
+    family: 'casio-kl',
+    protocol: 'Casio / Pegg raster',
+    dpi: 200,
+    headDots: 64,
+    maxWidthMm: 18,
+    maxLengthDots: CASIO_MAX_ROWS, // about 260 mm
+    transports: ['usb'],
+    usbFilters: [{ vendorId: 0x07cf, productId: 0x4001 }],
+    media: [],
+    // No Darkness option: the KL-P1000 ignores Pegg's density byte (0 and 4
+    // print the same), so it is always sent as 3, the normal value.
+    options: [],
+    note: 'On Windows, switch the printer to the WinUSB driver with Zadig once (see the Casio guide). The printer cannot report its tape: choose the tape set on the printer.',
+    encode() { throw new Error('The KL-P1000 answers every block, so it prints over USB from this page, not from a byte stream.'); },
+    printJob(transport, bitmap) {
+      return printCasio(transport, bitmap, { job: 'kl' });
+    },
+  },
+
+  // The KP series (Pegg's other job, casio-pegg.js): one 13 mm roll, labels
+  // of a fixed 512 dots. USB IDs from Casio's FA-B30 drivers (klsmsep.inf,
+  // klsmatt.inf); the KP-C50 is a mouse too, with the printer on interface 1.
+  'casio-kp-c10': casioKP('KP-C10', 0x4003),
+  'casio-kp-c50': casioKP('KP-C50', 0x4002, 'The KP-C50 is also a mouse: on Windows give WinUSB only to its interface 1 (the printer), never interface 0. '),
 
   // Anything else, described by the user (see generic.js).
   generic: genericPrinter(),
