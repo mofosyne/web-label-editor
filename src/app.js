@@ -1521,6 +1521,8 @@ function buildSetup() {
     : fixed ? 'Set by this roll, which comes in these colours (preview only).'
       : 'Colours are for the preview only: the printer prints the ink the label or tape has.';
 
+  // The heading's summary follows each change (the panel is not rebuilt).
+  const showSummary = () => { $('printer-summary').textContent = printerSummary(m); };
   const opts = $('model-options');
   opts.replaceChildren(...m.options.map((o) => {
     const label = document.createElement('label');
@@ -1529,7 +1531,7 @@ function buildSetup() {
       const input = document.createElement('input');
       input.type = 'checkbox';
       input.checked = !!option(o.id);
-      input.onchange = () => { design.options[o.id] = input.checked; saveDesign(); };
+      input.onchange = () => { design.options[o.id] = input.checked; showSummary(); saveDesign(); };
       label.append(input, ` ${o.label}`);
     } else {
       label.textContent = o.label;
@@ -1538,7 +1540,7 @@ function buildSetup() {
         const [v, t] = Array.isArray(c) ? c : [c, c];
         sel.add(new Option(t, v, false, v === option(o.id)));
       });
-      sel.onchange = () => { design.options[o.id] = sel.value; refresh({ props: true }); };
+      sel.onchange = () => { design.options[o.id] = sel.value; showSummary(); refresh({ props: true }); };
       label.append(sel);
     }
     return label;
