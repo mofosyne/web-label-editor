@@ -512,3 +512,19 @@ dialog.flag .flag-type {
 dialog.flag .flag-type[aria-checked="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 dialog.flag .flag-type svg { width: 100%; height: auto; margin-bottom: 4px; }
 dialog.flag .flag-type span { font-size: 12px; color: var(--muted); }
+
+/* A short message that goes by itself (see notice() in app.js). */
+#notice {
+  position: fixed;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  max-width: min(90vw, 480px);
+  padding: 8px 14px;
+  border-radius: 6px;
+  background: #222;
+  color: #fff;
+  font-size: 13px;
+  z-index: 50;
+}
+#notice[hidden] { display: none; }

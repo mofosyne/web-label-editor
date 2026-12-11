@@ -7,6 +7,7 @@ import { ALL_ICONS } from './icons.js';
 import { encodeQr } from './codes/qr.js';
 import { SYMBOLOGIES } from './codes/barcode.js';
 import { pageToStrip } from './layout.js';
+import { cssFamily } from './fonts.js';
 
 const imageCache = new Map();
 const codeCache = new Map();
@@ -57,7 +58,7 @@ function codeLayout(ctx, item, dpmm, sx = 1) {
   let textPx = 0;
   if (item.showText) {
     textPx = Math.max(1, item.textSize * dpmm);
-    ctx.font = `bold ${textPx}px ${item.font || 'monospace'}`;
+    ctx.font = `bold ${textPx}px ${item.font ? cssFamily(item.font) : 'monospace'}`;
   }
   const gap = item.showText ? Math.round(0.4 * dpmm) : 0;
   return { x, y, w, h: barH + gap + Math.ceil(textPx), m, barH, gap, textPx, code };
@@ -75,7 +76,7 @@ export function loadImage(src, onLoad) {
 }
 
 function fontString(item, px) {
-  return `${item.italic ? 'italic ' : ''}${item.bold ? 'bold ' : ''}${px}px ${item.font || 'sans-serif'}`;
+  return `${item.italic ? 'italic ' : ''}${item.bold ? 'bold ' : ''}${px}px ${cssFamily(item.font)}`;
 }
 
 function textMetrics(ctx, item, dpmm, sizeMm = item.size) {
@@ -437,7 +438,7 @@ function drawCode(ctx, item, dpmm, sx = 1) {
     if (bar) ctx.fillRect(left + i * l.m, l.y, l.m, l.barH);
   });
   if (item.showText) {
-    ctx.font = `bold ${l.textPx}px ${item.font || 'monospace'}`;
+    ctx.font = `bold ${l.textPx}px ${item.font ? cssFamily(item.font) : 'monospace'}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
     ctx.fillText(l.code.text, l.x + l.w / 2, l.y + l.barH + l.gap);
