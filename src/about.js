@@ -2,7 +2,7 @@
 // Welcome / help pages shown in a dialog: what this is, how to start, the
 // printer compatibility table (generated from the models, like the README)
 // and tips. Shown once on the first visit and from the Help button.
-import { compatRows, NOT_PLANNED, STATUS_LABEL } from './compat.js';
+import { compatRows, NOT_PLANNED, statusText, creditText } from './compat.js';
 import { REPO_URL, printerReportUrl, labelRequestUrl } from './report.js';
 import { OTHER_TOOLS, OTHER_TOOLS_INTRO, AIMS, LOOK_ELSEWHERE, AI_TAG, AI_NOTE } from './others.js';
 import { CREDITS, CREDITS_INTRO } from './credits.js';
@@ -97,13 +97,14 @@ function about(go) {
 function printers(models) {
   const rows = compatRows(models);
   const table = el('table', { className: 'compat' },
-    el('thead', {}, el('tr', {}, ...['Printer', 'Status', 'Protocol', 'Connection', 'Labels / notes'].map((h) => el('th', { textContent: h })))),
+    el('thead', {}, el('tr', {}, ...['Printer', 'Status', 'Protocol', 'Connection', 'Labels / notes', 'Contributed by'].map((h) => el('th', { textContent: h })))),
     el('tbody', {}, ...rows.map((r) => el('tr', { className: r.status },
       el('td', { textContent: r.name }),
-      el('td', { textContent: STATUS_LABEL[r.status] }),
+      el('td', { textContent: statusText(r) }),
       el('td', { textContent: r.protocol }),
       el('td', { textContent: r.connection }),
       el('td', { textContent: r.media }),
+      el('td', { textContent: creditText(r) }),
     ))));
   return [
     el('div', { className: 'table-scroll' }, table),

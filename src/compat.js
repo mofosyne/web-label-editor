@@ -28,6 +28,22 @@ export const STATUS_LABEL = {
   unimplemented: '⬜ Unimplemented',
 };
 
+// The status as shown: "✅ Tested", with who says they tested it when the
+// device records it (`testedBy`, a name or handle taken from their report).
+export function statusText(r) {
+  return r.testedBy ? `${STATUS_LABEL[r.status]} (reported by ${r.testedBy})` : STATUS_LABEL[r.status];
+}
+
+// Credit for who added a model: { by, pr, from } on the model (`by` the
+// person whose pull request added it, `pr` its number, `from` whose work
+// the protocol is taken from). Blank where not recorded.
+export function creditText(r, markdown = false) {
+  const c = r.contributor;
+  if (!c) return '';
+  const pr = c.pr ? (markdown ? `[#${c.pr}](${REPO_URL}/pull/${c.pr})` : `#${c.pr}`) : '';
+  return [c.by && `${c.by}${pr ? ` (${pr})` : ''}`, c.from && `protocol from ${c.from}`].filter(Boolean).join('; ');
+}
+
 const FAMILY_MEDIA = {
   'dymo-lw': 'LabelWriter labels',
   'brother-pt': 'TZe tape',
@@ -57,7 +73,7 @@ export function compatRows(models) {
     for (const model of Object.values(models).filter((m) => m.brand === brand)) {
       for (const d of model.devices) {
         rows.push({
-          brand, name: d.name, status: d.status, protocol: model.protocol ?? '', connection: d.connection ?? connection(model),
+          brand, name: d.name, status: d.status, testedBy: d.testedBy, contributor: model.contributor, protocol: model.protocol ?? '', connection: d.connection ?? connection(model),
           media: d.note ? `${mediaSummary(model)}; ${d.note}` : mediaSummary(model),
         });
       }
@@ -71,9 +87,9 @@ export function compatRows(models) {
 
 export function compatMarkdown(models) {
   const lines = [
-    '| Printer | Status | Protocol | Connection | Labels / notes |',
-    '|---|---|---|---|---|',
-    ...compatRows(models).map((r) => `| ${r.name} | ${STATUS_LABEL[r.status]} | ${r.protocol} | ${r.connection} | ${r.media} |`),
+    '| Printer | Status | Protocol | Connection | Labels / notes | Contributed by |',
+    '|---|---|---|---|---|---|',
+    ...compatRows(models).map((r) => `| ${r.name} | ${statusText(r)} | ${r.protocol} | ${r.connection} | ${r.media} | ${creditText(r, true)} |`),
   ];
   const notPlanned = NOT_PLANNED.map((n) => `- **${n.name}**: not planned. ${n.why}`);
   return [
@@ -83,7 +99,7 @@ export function compatMarkdown(models) {
     `printers move from 🧪 to ✅. **Missing a label or tape size?** [Request it](${LABEL_REQUEST_URL}).`,
     'The app links to these forms pre-filled with your printer, label, OS and browser.',
     '',
-    '✅ **Tested**: printed on real hardware. 🧪 **Experimental**: uses a protocol path checked against a',
+    '✅ **Tested**: printed on real hardware (where a name is given, that person reported it and we have not repeated the test). 🧪 **Experimental**: uses a protocol path checked against a',
     'reference implementation, but nobody has printed on that model with this app yet.',
     '⬜ **Unimplemented**: not supported yet.',
     '',

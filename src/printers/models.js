@@ -10,7 +10,9 @@
 //
 // `status` is shown in the printer menu; `devices` lists the printers a model
 // entry drives, each with its own status, for the README compatibility table:
-//   tested        printed on real hardware
+//   contributor   { by, pr, from }: credit shown in the compatibility table
+//   tested        printed on real hardware (a device may add `testedBy`:
+//                 who reported it, when it was not the maintainer)
 //   experimental  uses a protocol path checked against a reference
 //                 implementation, but not yet printed on this device
 //
@@ -239,6 +241,7 @@ function casioKP(model, productId, extraNote = '') {
     name: `Casio ${model}`,
     status: 'experimental',
     devices: [{ name: `Casio ${model}`, status: 'experimental', connection: 'USB (WinUSB driver on Windows)', note: 'from Pegg and Casio\'s FA-B30 software; not yet tried' }],
+    contributor: CASIO_CREDIT,
     family: 'casio-kp',
     protocol: 'Casio / Pegg raster',
     dpi: 200,
@@ -256,6 +259,9 @@ function casioKP(model, productId, extraNote = '') {
     },
   };
 }
+
+// Who added the Casio models: the pull request's author, and the protocol's origin.
+const CASIO_CREDIT = { by: 'Dteyn', pr: 14, from: 'Pegg' };
 
 // Model ids are kept stable: saved designs refer to them.
 export const MODELS = {
@@ -335,7 +341,7 @@ export const MODELS = {
     // and full-black test prints. Not yet tried: 12 mm tape, other systems.
     status: 'tested',
     devices: [{
-      name: 'Casio KL-P1000', status: 'tested', connection: 'USB (WinUSB driver on Windows)',
+      name: 'Casio KL-P1000', status: 'tested', testedBy: 'Dteyn', connection: 'USB (WinUSB driver on Windows)',
       note: 'tested on Windows with 6, 9 and 18 mm tape; 12 mm and other systems not yet',
     }, {
       // Casio's FA-B30 software gives it the KL-P1000's USB ID, product type
@@ -343,6 +349,7 @@ export const MODELS = {
       name: 'Casio MP-1000', status: 'experimental', connection: 'USB (WinUSB driver on Windows)',
       note: 'the same printer to the software as the KL-P1000; not yet tried',
     }],
+    contributor: CASIO_CREDIT,
     family: 'casio-kl',
     protocol: 'Casio / Pegg raster',
     dpi: 200,
