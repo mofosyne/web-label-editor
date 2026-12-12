@@ -164,6 +164,7 @@ function brotherQL(name, { editorLite = false, status = 'experimental' } = {}) {
     devices: [{
       name: `Brother ${name}`,
       status,
+      testedBy: status === 'tested' ? MAINTAINER : undefined,
       note: status === 'tested' && params.highRes ? 'printing and cutting tested; 300 × 600 dpi and batches not yet' : undefined,
     }],
     family: 'brother-ql',
@@ -260,6 +261,10 @@ function casioKP(model, productId, extraNote = '') {
   };
 }
 
+// The maintainer's own tests (the DYMO 450, PT-P710BT and QL-570). No issue or
+// pull request: they were done by hand and told to the repository's owner.
+const MAINTAINER = { by: 'mofosyne' };
+
 // Who added the Casio models: the pull request's author, and the protocol's origin.
 const CASIO_CREDIT = { by: 'Dteyn', pr: 14, from: 'Pegg' };
 
@@ -269,7 +274,7 @@ export const MODELS = {
     name: 'DYMO LabelWriter 450 / 450 Turbo / 400',
     status: 'tested',
     devices: [
-      { name: 'DYMO LabelWriter 450', status: 'tested', note: '300 × 600 dpi tested' },
+      { name: 'DYMO LabelWriter 450', status: 'tested', testedBy: MAINTAINER, note: '300 × 600 dpi tested' },
       { name: 'DYMO LabelWriter 450 Turbo', status: 'experimental' },
       { name: 'DYMO LabelWriter 400 / 400 Turbo', status: 'experimental' },
       { name: 'DYMO LabelWriter 450 Duo (label side)', status: 'experimental' },
@@ -288,7 +293,7 @@ export const MODELS = {
     name: 'Brother PT-P710BT',
     status: 'tested',
     devices: [
-      { name: 'Brother PT-P710BT (USB)', status: 'tested', connection: 'USB' },
+      { name: 'Brother PT-P710BT (USB)', status: 'tested', testedBy: MAINTAINER, connection: 'USB' },
       { name: 'Brother PT-P710BT (Bluetooth)', status: 'experimental', connection: 'Bluetooth' },
     ],
     productId: 0x20af,
