@@ -55,6 +55,14 @@ body:
         If you used "Other printer (ZPL, TSPL or ESC/POS)", the settings you entered and a record for the printer
         list: the app fills these in. Say which ones worked, or what you changed to make it work.
   - type: input
+    id: credit
+    attributes:
+      label: Name to credit (optional)
+      description: >-
+        If this report moves your printer to ✅ Tested, the table says who claims it. Leave this empty to be
+        credited by your GitHub name (the author of this issue), or give another name, or "anonymous" to be
+        credited by this issue number only.
+  - type: input
     id: system
     attributes:
       label: Operating system and browser
@@ -72,3 +80,13 @@ body:
     attributes:
       label: Photo (optional)
       description: A photo of the printed label or grid helps a lot. Drag it into this box.
+  - type: checkboxes
+    id: declaration
+    attributes:
+      label: Declaration
+      description: >-
+        A "yes" report is published as your claim, with a link to this issue: the maintainers do not repeat
+        the test.
+      options:
+        - label: I printed on this printer myself, with this app, and what I wrote above is what happened.
+          required: true

@@ -11,7 +11,7 @@
 // `status` is shown in the printer menu; `devices` lists the printers a model
 // entry drives, each with its own status, for the README compatibility table:
 //   contributor   { by, pr, from }: credit shown in the compatibility table
-//   tested        printed on real hardware (a device may add `testedBy: { by, pr }`:
+//   tested        printed on real hardware (a device may add `testedBy: { by, ref }`:
 //                 whose claim it is and where it was made)
 //   experimental  uses a protocol path checked against a reference
 //                 implementation, but not yet printed on this device
@@ -341,7 +341,7 @@ export const MODELS = {
     // and full-black test prints. Not yet tried: 12 mm tape, other systems.
     status: 'tested',
     devices: [{
-      name: 'Casio KL-P1000', status: 'tested', testedBy: { by: 'Dteyn', pr: 14 }, connection: 'USB (WinUSB driver on Windows)',
+      name: 'Casio KL-P1000', status: 'tested', testedBy: { by: 'Dteyn', ref: 14 }, connection: 'USB (WinUSB driver on Windows)',
       note: 'tested on Windows with 6, 9 and 18 mm tape; 12 mm and other systems not yet',
     }, {
       // Casio's FA-B30 software gives it the KL-P1000's USB ID, product type

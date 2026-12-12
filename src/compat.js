@@ -29,13 +29,14 @@ export const STATUS_LABEL = {
 };
 
 // The status as shown: "✅ Tested", and when the device records `testedBy`
-// ({ by, pr }), whose claim it is and where it was made. That is their
+// ({ by, ref }), whose claim it is and the issue or pull request
+// it was made in. That is their
 // declaration, not a test the maintainers repeated.
 export function statusText(r, markdown = false) {
   const t = r.testedBy;
   if (!t) return STATUS_LABEL[r.status];
-  const pr = t.pr ? (markdown ? ` [#${t.pr}](${REPO_URL}/pull/${t.pr})` : ` #${t.pr}`) : '';
-  return `${STATUS_LABEL[r.status]} (claimed by ${t.by}${pr})`;
+  const ref = t.ref ? (markdown ? ` [#${t.ref}](${REPO_URL}/issues/${t.ref})` : ` #${t.ref}`) : '';
+  return `${STATUS_LABEL[r.status]} (claimed by ${t.by}${ref})`;
 }
 
 // Credit for who added a model: { by, pr, from } on the model (`by` the
@@ -103,7 +104,7 @@ export function compatMarkdown(models) {
     `printers move from 🧪 to ✅. **Missing a label or tape size?** [Request it](${LABEL_REQUEST_URL}).`,
     'The app links to these forms pre-filled with your printer, label, OS and browser.',
     '',
-    '✅ **Tested**: printed on real hardware (where a name is given, that is who claims it, in the pull request linked; we have not repeated the test). 🧪 **Experimental**: uses a protocol path checked against a',
+    '✅ **Tested**: printed on real hardware (where a name is given, that is who claims it, in the issue or pull request linked; we have not repeated the test). 🧪 **Experimental**: uses a protocol path checked against a',
     'reference implementation, but nobody has printed on that model with this app yet.',
     '⬜ **Unimplemented**: not supported yet.',
     '',

@@ -75,6 +75,14 @@ set the device's `status` (in `devices`, or the model's own) to `'tested'`,
 with a short comment saying what was printed ("Printed and cut on a real
 QL-570"). One entry can cover several devices: only the one reported moves.
 
+Record whose claim it is: on that device add `testedBy: { by, ref }`, where
+`by` is the name to credit (the report's "Name to credit", else the issue
+author's GitHub login; never a name the reporter did not give) and `ref` is
+the issue or pull request number the claim was made in. The table then shows
+"claimed by NAME #REF". We do not repeat the test, so keep it a claim. Only
+move a printer on a report whose "Did it print?" is "Yes" and whose
+declaration box is ticked.
+
 ## 3. A listed printer was off
 
 Ask for the Grid test (the issue form explains it): X runs along the feed
