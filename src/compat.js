@@ -32,11 +32,16 @@ export const STATUS_LABEL = {
 // ({ by, ref }), whose claim it is and the issue or pull request
 // it was made in. That is their
 // declaration, not a test the maintainers repeated.
-export function statusText(r, markdown = false) {
+export function claimText(r, markdown = false) {
   const t = r.testedBy;
-  if (!t) return STATUS_LABEL[r.status];
+  if (!t) return '';
   const ref = t.ref ? (markdown ? ` [#${t.ref}](${REPO_URL}/issues/${t.ref})` : ` #${t.ref}`) : '';
-  return `${STATUS_LABEL[r.status]} (claimed by ${t.by}${ref})`;
+  return `claimed by ${t.by}${ref}`;
+}
+
+export function statusText(r, markdown = false) {
+  const claim = claimText(r, markdown);
+  return claim ? `${STATUS_LABEL[r.status]} (${claim})` : STATUS_LABEL[r.status];
 }
 
 // Credit for who added a model: { by, pr, from } on the model (`by` the

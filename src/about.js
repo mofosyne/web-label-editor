@@ -2,7 +2,7 @@
 // Welcome / help pages shown in a dialog: what this is, how to start, the
 // printer compatibility table (generated from the models, like the README)
 // and tips. Shown once on the first visit and from the Help button.
-import { compatRows, NOT_PLANNED, statusText, creditText } from './compat.js';
+import { compatRows, NOT_PLANNED, STATUS_LABEL, claimText, creditText } from './compat.js';
 import { REPO_URL, printerReportUrl, labelRequestUrl } from './report.js';
 import { OTHER_TOOLS, OTHER_TOOLS_INTRO, AIMS, LOOK_ELSEWHERE, AI_TAG, AI_NOTE } from './others.js';
 import { CREDITS, CREDITS_INTRO } from './credits.js';
@@ -96,15 +96,23 @@ function about(go) {
 
 function printers(models) {
   const rows = compatRows(models);
+  // Who added a printer and who says it works go under the name and the
+  // status, small, so the table keeps five columns.
+  const sub = (text) => (text ? el('div', { className: 'credit', textContent: text }) : null);
+  const heads = ['Printer', 'Status', 'Protocol', 'Connection', 'Labels / notes'];
+  const cell = (label, ...kids) => {
+    const td = el('td', {}, ...kids.filter(Boolean));
+    td.setAttribute('data-label', label);
+    return td;
+  };
   const table = el('table', { className: 'compat' },
-    el('thead', {}, el('tr', {}, ...['Printer', 'Status', 'Protocol', 'Connection', 'Labels / notes', 'Contributed by'].map((h) => el('th', { textContent: h })))),
+    el('thead', {}, el('tr', {}, ...heads.map((h) => el('th', { textContent: h })))),
     el('tbody', {}, ...rows.map((r) => el('tr', { className: r.status },
-      el('td', { textContent: r.name }),
-      el('td', { textContent: statusText(r) }),
-      el('td', { textContent: r.protocol }),
-      el('td', { textContent: r.connection }),
-      el('td', { textContent: r.media }),
-      el('td', { textContent: creditText(r) }),
+      cell(heads[0], r.name, sub(creditText(r) && `Added by ${creditText(r)}`)),
+      cell(heads[1], STATUS_LABEL[r.status], sub(claimText(r))),
+      cell(heads[2], r.protocol),
+      cell(heads[3], r.connection),
+      cell(heads[4], r.media),
     ))));
   return [
     el('div', { className: 'table-scroll' }, table),

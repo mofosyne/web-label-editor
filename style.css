@@ -417,7 +417,17 @@ table.compat th, table.compat td { text-align: left; padding: 5px 8px; border-bo
 table.compat th { color: var(--muted); font-weight: 600; }
 table.compat tr.tested td:first-child { font-weight: 600; }
 table.compat tr.unimplemented td { color: var(--muted); }
-table.compat td:nth-child(2), table.compat td:nth-child(3) { white-space: nowrap; }
+table.compat .credit { color: var(--muted); font-size: 11.5px; font-weight: 400; margin-top: 2px; }
+/* Narrow windows: each printer is a small card instead of a table that scrolls sideways. */
+@media (max-width: 640px) {
+  table.compat thead { display: none; }
+  table.compat, table.compat tbody, table.compat tr, table.compat td { display: block; width: 100%; box-sizing: border-box; }
+  table.compat tr { border-bottom: 1px solid var(--border); padding: 6px 0; }
+  table.compat td { border: 0; padding: 2px 8px; }
+  table.compat td:first-child { font-size: 14px; }
+  table.compat td:not(:first-child):not(:empty)::before { content: attr(data-label) ': '; color: var(--muted); }
+  table.compat td[data-label="Labels / notes"]:empty, table.compat td[data-label="Connection"]:empty { display: none; }
+}
 
 details.section { margin: 18px 0 8px; }
 details.section > summary { cursor: pointer; list-style: none; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; }
