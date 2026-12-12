@@ -31,6 +31,7 @@ const FILES = [
   'src/printers/brother-ptouch.js',
   'src/printers/brother-ql.js',
   'src/printers/bytes.js',
+  'src/printers/casio-pegg.js',
   'src/printers/dymo-labelwriter.js',
   'src/printers/generic.js',
   'src/printers/models.js',

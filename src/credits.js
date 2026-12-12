@@ -17,6 +17,8 @@ export const CREDITS = [
       ['ptouch-print', 'https://git.familie-radermacher.ch/linux/ptouch-print.git', 'by Dominic Radermacher: the Brother P-touch raster protocol, per-model quirks, USB IDs and the tape table (printable dots per TZe width).'],
       ['brother_ql', gh('pklaus/brother_ql'), 'by Philipp Klaus: the Brother QL raster protocol, per-model parameters and the DK label table (sizes, printable dots, offsets).'],
       ['dymo-cups-drivers', gh('matthiasbock/dymo-cups-drivers'), 'DYMO\'s open-source CUPS drivers: the LabelWriter command set, and the PPD files (lw450.ppd, lw4xl.ppd) that give each DYMO label\'s size and printable area.'],
+      ['Pegg', gh('ec1oud/pegg'), 'Casio KL-P1000 and KP-C10/C50 protocol by Daniel Amkreutz and Alex Perry, GPL-2.0-or-later; ported in src/printers/casio-pegg.js.'],
+      ['Casio FA-B30 label software (version 1.04)', null, 'its drivers and printer table: the Casio printers\' USB IDs, product types and printable widths, read from the installer.'],
       ['Brother and DYMO technical references', null, 'the makers\' raster command references, as documented by the projects above.'],
     ],
   },
@@ -25,6 +27,7 @@ export const CREDITS = [
     items: [
       ['src/printers/brother-ptouch.js, the P-touch models and tape table', 'https://git.familie-radermacher.ch/linux/ptouch-print.git', 'ported from ptouch-print\'s libptouch.c and device table; Copyright (C) 2013-2026 Dominic Radermacher, GPL-3.0.'],
       ['src/printers/brother-ql.js, the QL models and DK label table', gh('pklaus/brother_ql'), 'ported from brother_ql\'s conversion.py, raster.py, models.py and labels.py; by Philipp Klaus, GPL-3.0-or-later.'],
+      ['src/printers/casio-pegg.js, the Casio protocol', gh('ec1oud/pegg'), 'ported from Pegg 0.23\'s pegg.c (the KL-P1000 and KP-series jobs); Copyright (c) 2003-2004 Daniel Amkreutz and Alex Perry, GPL-2.0-or-later; the notice is in docs/PEGG-NOTICE.txt.'],
       ['src/printers/dymo-labelwriter.js, the DYMO label sizes and margins', gh('matthiasbock/dymo-cups-drivers'), 'ported from DYMO\'s LabelWriterDriver.cpp and taken from its lw450.ppd and lw4xl.ppd; Copyright (C) 2008 Sanford L.P., GPL-2.0-or-later.'],
       ['src/lucide.js, the symbols and button icons', 'https://lucide.dev', 'icons from Lucide, ISC License, Copyright (c) Lucide Icons and Contributors (the notice is in the file); the electrical symbols there (earth, class II, AC, DC, fuse) are our own.'],
       ['src/icons.js, the brand icons', 'https://simpleicons.org', 'SVG paths from Simple Icons, CC0 1.0 (public domain); the brands are trademarks of their owners.'],

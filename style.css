@@ -326,6 +326,7 @@ textarea.inplace {
 .dims { color: var(--text); font-variant-numeric: tabular-nums; margin: 10px 0 2px; }
 /* Red: will be cut off. Amber: past the safe area, may not print. */
 .dims.warn { color: var(--danger); }
+#len-box.bad { border-color: var(--danger); color: var(--danger); }
 /* The File menu in the header. */
 details.menu { position: relative; }
 details.menu > summary { list-style: none; cursor: pointer; background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 6px 12px; }

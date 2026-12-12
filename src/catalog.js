@@ -91,7 +91,7 @@ function toMedium(rec, model) {
   return medium;
 }
 
-const FAMILIES = new Set(['dymo-lw', 'brother-pt', 'brother-ql']);
+const FAMILIES = new Set(['dymo-lw', 'brother-pt', 'brother-ql', 'casio-kl', 'casio-kp']);
 
 // A medium fits a model if its printable width (paper width minus the edge
 // margins, or Brother's printable dots) fits the head, with 2% slack, and it

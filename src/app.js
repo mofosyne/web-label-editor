@@ -851,8 +851,11 @@ function draw() {
       : `Auto: as long as the content (now ${lenMm.toFixed(0)} mm), which saves tape when the text varies. `
         + 'Type a length for labels that must all match, or drag the label\'s end.';
   }
+  // Some printers take labels of a limited length (the Casio models).
+  const tooLong = !med.lengthDots && m.maxLengthDots > 0 && geo.length > m.maxLengthDots;
+  lenBox.classList.toggle('bad', tooLong);
   const lanes = med.lanes;
-  const stock = m.family === 'brother-pt' ? 'tape' : med.continuous ? 'roll' : 'label';
+  const stock = ['brother-pt', 'casio-kl'].includes(m.family) ? 'tape' : med.continuous ? 'roll' : 'label';
   let tape = med.band ? `${med.tapeMm} mm ${stock}, ${(med.band.h / dpmm).toFixed(1)} mm printable` : `${acrossMm().toFixed(1)} mm wide`;
   if (lanes) tape = `${lanes.count} labels per row, each ${tape}`;
   $('dims').title = 'Hatched: the printer cannot print there. Dashed line: the safe area (from the label maker\'s driver); '
@@ -899,13 +902,14 @@ function draw() {
   dims.textContent = `${tape} × ${lenMm.toFixed(1)} mm long${last.portrait ? ', portrait' : ''}  ·  ${geo.width} × ${geo.height} dots @ ${m.dpi} dpi`
     + (highResJob() ? ' (prints at 300 × 600 dpi)' : '')
     + cutNote
+    + (tooLong ? `  ·  ⚠ Too long for the ${m.name}: it prints labels of at most ${Math.floor(m.maxLengthDots / dpmm)} mm` : '')
     + (overprint ? `  ·  ⚠ The ${kinds[unsafe[0].type]}${short(unsafe[0])}${unsafe.length > 1 ? ` and ${unsafe.length - 1} more` : ''} `
       + `${unsafe.length > 1 ? 'go' : 'goes'} past the safe area: it may be trimmed or not print` : '')
     + (inMargin.length ? `  ·  The ${kinds[inMargin[0].type]}${short(inMargin[0])}${inMargin.length > 1 ? ` and ${inMargin.length - 1} more` : ''} `
       + `${inMargin.length > 1 ? 'are' : 'is'} inside your margins` : '')
     + (last.hidden ? `  ·  ${last.hidden} item${last.hidden > 1 ? 's' : ''} on the other label${lanes?.count > 2 ? 's' : ''} hidden (choose "A different design on each")` : '')
     + `  ·  ${feedNote}`;
-  dims.classList.toggle('warn', offLabel);
+  dims.classList.toggle('warn', offLabel || tooLong);
   dims.classList.toggle('caution', !offLabel && overprint);
   $('zoom-label').textContent = takeOver ? '1:1' : `${Math.round((zoom / 6) * 100)}%`;
   updateActualButton();
@@ -1667,7 +1671,7 @@ function updateAdjustState() {
 
 // Chooses a catalogue label type, or one of "My rolls" ("roll:ID").
 // The label or tape a printer starts on: the most common one it takes.
-const COMMON_MEDIA = ['30252', 'tze-12', 'ql-62'];
+const COMMON_MEDIA = ['30252', 'tze-12', 'ql-62', 'casio-xr-9'];
 function defaultMedium(m) {
   return (m.media.find((x) => COMMON_MEDIA.includes(x.id)) ?? m.media[0]).id;
 }
@@ -2796,6 +2800,11 @@ async function sendRows(rows, med = medium()) {
   if (transport.accepts === 'pbm') {
     for (const row of rows) await transport.write(encodePbm(jobBitmap(row.bitmap, row.geo, model(), shift)));
     return 0; // a print server reports nothing back (yet)
+  }
+  // Printers that answer every block (Casio) run each job as a conversation.
+  if (model().printJob) {
+    for (const row of rows) await model().printJob(transport, jobBitmap(row.bitmap, row.geo, model(), shift), med, opts);
+    return rows.length;
   }
   // Printers that take several pages per job get all the copies at once.
   if (model().encodePages) {

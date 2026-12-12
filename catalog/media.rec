@@ -12,7 +12,8 @@
 # runs across the print head. The left edge comes out of the printer first.
 #
 #   Family         dymo-lw (LabelWriter 400/450/4XL), brother-pt (P-touch,
-#                  TZe tape), brother-ql (QL, DK rolls)
+#                  TZe tape), brother-ql (QL, DK rolls), casio-kl (KL-P1000,
+#                  XR tape), casio-kp (KP-C10/C50 roll)
 #   Kind           continuous (length comes from the design) or diecut
 #   WidthMm        label/tape width across the head
 #   LengthMm       label length along the feed (die-cut only)
@@ -42,7 +43,7 @@
 %rec: Medium
 %key: Id
 %mandatory: Family Name Kind WidthMm Source
-%type: Family enum dymo-lw brother-pt brother-ql
+%type: Family enum dymo-lw brother-pt brother-ql casio-kl casio-kp
 %type: Kind enum continuous diecut
 %type: WidthMm,LengthMm,MarginLeftMm,MarginRightMm,MarginTopMm,MarginBottomMm,CornerMm real
 %type: PrintableDots,PrintableLengthDots,OffsetRightDots,FeedMarginDots,StatusMm,LabelsAcross int
@@ -1078,3 +1079,53 @@ PrintableLengthDots: 1822
 OffsetRightDots: 12
 CornerMm: 2
 Source: brother_ql labels.py "103x164": total 1224 x 1941 dots
+
+# Casio KL-P1000 (200 dpi, 64-dot raster). The FA-B30 guide (p.47) gives the
+# maximum printing width as 7.5 mm (59 dots) on every tape width; the printer
+# fixes it, it is not a software limit. The band is centred on the tape like
+# Brother's. The tape is set on the printer and cannot be read back.
+
+Id: casio-xr-12
+Family: casio-kl
+Name: XR 12 mm tape
+Kind: continuous
+WidthMm: 12
+PrintableDots: 59
+Source: FA-B30 guide p.47 (7.5 mm maximum printing width), and FA-B30 1.04 config.dll tape table (7.5 mm printable); not yet measured
+
+Id: casio-xr-6
+Family: casio-kl
+Name: XR 6 mm tape
+Kind: continuous
+WidthMm: 6
+PrintableDots: 32
+Source: Full-black test on a KL-P1000: 4 mm of black on 6 mm tape (FA-B30 guide p.47 gives only the 7.5 mm maximum)
+
+Id: casio-xr-9
+Family: casio-kl
+Name: XR 9 mm tape
+Kind: continuous
+WidthMm: 9
+PrintableDots: 56
+Source: Full-black test on a KL-P1000: 7 mm of black on 9 mm tape (FA-B30 guide p.47 gives only the 7.5 mm maximum)
+
+Id: casio-xr-18
+Family: casio-kl
+Name: XR 18 mm tape
+Kind: continuous
+WidthMm: 18
+PrintableDots: 59
+Source: FA-B30 guide p.47 (7.5 mm maximum printing width), and FA-B30 1.04 config.dll tape table (7.5 mm printable); about 7 mm of black measured on a KL-P1000; position on the tape still to be checked
+
+# Casio KP-C10 / KP-C50 (200 dpi, 64-dot raster). Casio's FA-B30 1.04
+# software (config.dll tape table) has one roll for both: 13 mm wide, 8.0 mm
+# printable (the whole 64-dot head), labels of a fixed 60 mm; Pegg always
+# sends 512 rows (65 mm at 200 dpi).
+
+Id: casio-kp-13
+Family: casio-kp
+Name: KP roll 13 mm
+Kind: continuous
+WidthMm: 13
+PrintableDots: 64
+Source: FA-B30 1.04 config.dll tape table for KP-C10 and KP-C50: 13 mm, 8.0 mm printable, 60 mm fixed length; not yet tried
