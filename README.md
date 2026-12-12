@@ -241,7 +241,10 @@ The app has its own welcome page and **Help** with the same information.
 
 ## Features
 
-- **Items:** text (multi-line, any installed font, fixed size or fitted to a
+- **Items:** text (multi-line, any installed font (in Chrome and Edge on a computer,
+  choose *Load system fonts…* in the font list and allow access; only the font
+  names are read, and a saved label keeps just the name; fonts such as
+  *Rockwell Condensed* are listed on their own, as in Word), fixed size or fitted to a
   box, turned 90°, 180° or 270° for cable flags and vertical text), QR codes, barcodes (Code 128, EAN-13, UPC-A), images (threshold or
   dithering), shapes (rectangle, rounded rectangle, circle or ellipse,
   line) and symbols (*Symbol*: safety and hazard signs, handling marks,

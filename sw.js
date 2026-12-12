@@ -21,6 +21,7 @@ const FILES = [
   'src/compat.js',
   'src/credits.js',
   'src/fields.js',
+  'src/fonts.js',
   'src/help.js',
   'src/icons.js',
   'src/labelfile.js',

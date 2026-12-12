@@ -27,11 +27,42 @@ import { newRollId, rollCode, parseRollCode } from './rolls.js';
 import { UndoHistory } from './undo.js';
 import { actualPxPerMm, openScreenCalibration, ESTIMATED_PX_PER_MM } from './screen.js';
 import { LABEL_COLORS, INK_COLORS } from './colors.js';
+import { cssFamily, fillFontSelect, selectFont, loadSystemFonts, restoreSystemFonts, systemFonts, LOAD_VALUE } from './fonts.js';
 
 const STORAGE_KEY = 'web-label-editor:design';
 const $ = (id) => document.getElementById(id);
 
-const FONTS = ['sans-serif', 'serif', 'monospace', 'Arial', 'Helvetica', 'Verdana', 'Georgia', 'Courier New', 'Impact'];
+// Asks for the installed fonts (a click; the browser may prompt), then
+// rebuilds the font lists. Failures are said, not thrown.
+async function loadFonts() {
+  const r = await loadSystemFonts();
+  if (r.fonts) {
+    notice(r.fonts.length ? `${r.fonts.length} system fonts available.` : 'No system fonts were found.');
+  } else {
+    notice(r.error === 'denied' ? 'Access to system fonts was not allowed. You can try again from the font list.'
+      : r.error === 'unsupported' ? 'This browser cannot list system fonts.' : 'Could not load the system fonts.');
+  }
+  // The toolbar skips refilling a font list that has focus, and the one
+  // "Load system fonts…" was chosen from still has it: let it go, so the new
+  // fonts show there too.
+  const barFont = $('format-bar')?.querySelector('select');
+  if (barFont && document.activeElement === barFont) barFont.blur();
+  refresh({ props: true });
+}
+
+// A short message that goes by itself; does not block anything.
+let noticeTimer;
+function notice(text) {
+  let n = $('notice');
+  if (!n) {
+    n = Object.assign(document.createElement('div'), { id: 'notice', role: 'status' });
+    document.body.append(n);
+  }
+  n.textContent = text;
+  n.hidden = false;
+  clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(() => { n.hidden = true; }, 5000);
+}
 
 // The printer and label last connected successfully, so the next visit and
 // new designs start from them: { printer, medium, kind: 'usb' | 'serial' }.
@@ -3387,7 +3418,10 @@ function buildFormatBar() {
     b.onclick = change(onClick);
     return b;
   };
-  font.onchange = change((it) => { it.font = font.value; });
+  font.onchange = () => {
+    if (font.value === LOAD_VALUE) { const it = selected(); fillFontSelect(font, it?.font); loadFonts(); return; }
+    change((it) => { it.font = font.value; })();
+  };
   size.onchange = change((it) => {
     if (/^\s*a/i.test(size.value)) { if (!it.fit) toggleFit(it, true); } else {
       const v = parseFloat(size.value.replace(',', '.'));
@@ -3432,9 +3466,9 @@ function syncFormatBar() {
   const [font, size] = bar.querySelectorAll('select, input');
   if (document.activeElement !== font) {
     // The usual fonts, plus the text's own if it is another.
-    const fonts = [...new Set([...FONTS, text.font])];
-    if (font.options.length !== fonts.length) font.replaceChildren(...fonts.map((f) => new Option(f, f)));
-    font.value = text.font;
+    const sig = `${text.font}|${systemFonts()?.length ?? '-'}`;
+    if (font.dataset.sig !== sig) { fillFontSelect(font, text.font); font.dataset.sig = sig; }
+    selectFont(font, text.font);
   }
   if (document.activeElement !== size) {
     const l = last?.textLayouts[design.items.indexOf(text)];
@@ -3530,6 +3564,19 @@ function buildProps() {
   h2.textContent = `${item.type} properties`;
   panel.append(h2);
 
+  const fontField = (it) => {
+    const l = document.createElement('label');
+    const select = document.createElement('select');
+    fillFontSelect(select, it.font);
+    l.append('Font', select);
+    select.addEventListener('change', () => {
+      if (select.value === LOAD_VALUE) { fillFontSelect(select, it.font); loadFonts(); return; }
+      it.font = select.value;
+      refresh();
+    });
+    return l;
+  };
+
   const field = (label, key, attrs = {}) => {
     const l = document.createElement('label');
     l.textContent = label;
@@ -3582,7 +3629,7 @@ function buildProps() {
   if (item.type === 'text') {
     panel.append(
       withPicker(field('Text', 'text', { type: 'textarea' }), 'text'),
-      field('Font', 'font', { type: 'select', choices: FONTS.map((f) => [f, f]) }),
+      fontField(item),
       fitToggle(item),
       ...(item.fit
         ? [pair(num('Box width (mm)', 'w', 0.5, 1), num('Box height (mm)', 'h', 0.5, 1)), fitInfo()]
@@ -4343,7 +4390,7 @@ function positionEditor() {
     left: `${canvas.offsetLeft + viewOrigin.x + l.blockX * scale - 2}px`,
     top: `${canvas.offsetTop + viewOrigin.y + l.blockY * scale}px`,
     minWidth: `${Math.max(16, l.w * scale)}px`,
-    font: `${item.italic ? 'italic ' : ''}${item.bold ? 'bold ' : ''}${l.px * scale}px ${item.font || 'sans-serif'}`,
+    font: `${item.italic ? 'italic ' : ''}${item.bold ? 'bold ' : ''}${l.px * scale}px ${cssFamily(item.font)}`,
     lineHeight: `${l.lineH * scale}px`,
     // Rotated text is edited rotated, turning about the same point.
     transformOrigin: `${l.pivot.x * scale + 2}px ${l.pivot.y * scale}px`,
@@ -4990,3 +5037,5 @@ wire();
 refresh({ setup: true, props: true });
 welcomeOnce();
 autoConnect();
+// Fonts the person already allowed on an earlier visit come back quietly.
+restoreSystemFonts().then((f) => { if (f) refresh({ props: true }); });
