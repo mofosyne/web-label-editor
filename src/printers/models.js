@@ -331,7 +331,7 @@ export const MODELS = {
   // answers every command and every raster block, so a job is a
   // conversation: printJob runs it on the live USB connection instead of
   // sending encode()'s bytes. On Windows the printer needs the WinUSB driver
-  // (docs/CASIO.md).
+  // (docs/printers/casio.md).
   'casio-kl-p1000': {
     brand: 'Casio',
     name: 'Casio KL-P1000',

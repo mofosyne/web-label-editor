@@ -180,6 +180,8 @@ reference implementation, but nobody has printed on that model with this app yet
 - **DYMO LabelWriter 550 / 550 Turbo / 5XL**: not planned. Only print on DYMO labels with an authentication chip.
 <!-- compat:end -->
 
+Brand-specific notes (what a printer cannot do, its quirks): [Casio](docs/printers/casio.md).
+
 The same table is in the app under **Help → Printers**. Adding a printer is
 described [below](#adding-a-printer).
 
@@ -385,6 +387,8 @@ sudo tee /etc/udev/rules.d/60-label-printers.rules <<'RULES'
 SUBSYSTEM=="usb", ATTRS{idVendor}=="0922", TAG+="uaccess"
 # Brother
 SUBSYSTEM=="usb", ATTRS{idVendor}=="04f9", TAG+="uaccess"
+# Casio
+SUBSYSTEM=="usb", ATTRS{idVendor}=="07cf", TAG+="uaccess"
 RULES
 sudo udevadm control --reload-rules && sudo udevadm trigger
 ```
@@ -434,7 +438,9 @@ Windows' own printer driver (`usbprint`) owns the device. Either
 - switch the printer to **WinUSB** with [Zadig](https://zadig.akeo.ie/):
   *Options → List All Devices*, pick the printer, choose **WinUSB**, *Replace
   Driver*. DYMO Connect / P-touch Editor won't see the printer until you
-  reinstall their driver (Device Manager → Update driver).
+  reinstall their driver (Device Manager → Update driver). A printer that is
+  also another device (the Casio KP-C50 is a mouse too) has one entry per
+  interface: give WinUSB only to the printer's.
 
 ### macOS
 
@@ -800,10 +806,6 @@ This editor does less on purpose: fewer features than some of the tools below, b
 - PT-P900 series (360 dpi)
 - A desktop build (e.g. Tauri) with native USB and raw network printing, so
   Windows needs no driver swap and Wi-Fi models work
-
-## Casio label printers
-
-The KL-P1000 prints over WebUSB, tested on Windows 11; the KP-C10 and KP-C50 are experimental. On Windows the printer needs the WinUSB driver (installed once with Zadig); see the [Casio guide](docs/CASIO.md). The tape width is set on the printer, which cannot report it, so choose the same tape in the editor.
 
 ## Credits
 

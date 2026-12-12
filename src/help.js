@@ -6,6 +6,7 @@
 const KNOWN_DEVICES = [
   { name: 'DYMO LabelWriter', vendorId: 0x0922 },
   { name: 'Brother PT-P710BT', vendorId: 0x04f9, productId: 0x20af },
+  { name: 'Casio', vendorId: 0x07cf },
 ];
 
 export function detectPlatform() {

@@ -134,6 +134,15 @@ implementation (ptouch-print's device table, brother_ql's `models.py`,
 DYMO's PPDs). Model ids are saved in designs: never rename one. New entries
 start `experimental`.
 
+**Another Casio printer.** Find its USB ID (Device Manager > the device >
+Details > Hardware Ids, `USB\VID_07CF&PID_xxxx`; or Zadig; or `lsusb`) and its
+product type (the editor's message when the wrong Casio is chosen). If the
+type is one `casio-pegg.js` knows (`01 26`, `01 27`, `01 28`), copy that
+model's entry in `models.js` with the new USB ID and `status: 'experimental'`,
+add it to the table in [docs/printers/casio.md](printers/casio.md), and ask
+for a report (section 2). Other Casio printers use other protocols: see that
+table.
+
 ## 6. A new protocol
 
 Add an encoder (strip bitmap → bytes) in `src/printers/`, next to the
@@ -156,7 +165,7 @@ If the printer must answer each step of a job (the Casio KL-P1000 replies to
 every command and every block of raster data), give the model a
 `printJob(transport, bitmap, medium, opts)` that runs the whole conversation
 on the open transport, instead of `encode()`. See `src/printers/casio-pegg.js`
-and [docs/CASIO.md](CASIO.md). A WebUSB transfer cannot be cancelled, so a
+and [docs/printers/casio.md](printers/casio.md). A WebUSB transfer cannot be cancelled, so a
 read that times out must keep its pending transfer for the next read, or a
 late reply is lost.
 

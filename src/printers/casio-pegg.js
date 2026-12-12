@@ -185,7 +185,7 @@ export class Pegg {
     if (ident[4] !== 0x01 || !JOBS[this.job].types.includes(ident[5])) {
       const known = ident[4] === 0x01 && PRODUCT_TYPES[ident[5]];
       throw new ProtocolError(known
-        ? `This is a Casio ${known} (product type 01 ${hex([ident[5]])}): choose that printer in the editor (docs/CASIO.md).`
+        ? `This is a Casio ${known} (product type 01 ${hex([ident[5]])}): choose that printer in the editor (docs/printers/casio.md).`
         : `Unexpected product type: ${hex(ident)}`);
     }
     // Pegg sends ESC F to complete the handshake on the KL-P1000 only.
