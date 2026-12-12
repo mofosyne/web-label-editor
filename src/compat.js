@@ -28,10 +28,14 @@ export const STATUS_LABEL = {
   unimplemented: '⬜ Unimplemented',
 };
 
-// The status as shown: "✅ Tested", with who says they tested it when the
-// device records it (`testedBy`, a name or handle taken from their report).
-export function statusText(r) {
-  return r.testedBy ? `${STATUS_LABEL[r.status]} (reported by ${r.testedBy})` : STATUS_LABEL[r.status];
+// The status as shown: "✅ Tested", and when the device records `testedBy`
+// ({ by, pr }), whose claim it is and where it was made. That is their
+// declaration, not a test the maintainers repeated.
+export function statusText(r, markdown = false) {
+  const t = r.testedBy;
+  if (!t) return STATUS_LABEL[r.status];
+  const pr = t.pr ? (markdown ? ` [#${t.pr}](${REPO_URL}/pull/${t.pr})` : ` #${t.pr}`) : '';
+  return `${STATUS_LABEL[r.status]} (claimed by ${t.by}${pr})`;
 }
 
 // Credit for who added a model: { by, pr, from } on the model (`by` the
@@ -89,7 +93,7 @@ export function compatMarkdown(models) {
   const lines = [
     '| Printer | Status | Protocol | Connection | Labels / notes | Contributed by |',
     '|---|---|---|---|---|---|',
-    ...compatRows(models).map((r) => `| ${r.name} | ${statusText(r)} | ${r.protocol} | ${r.connection} | ${r.media} | ${creditText(r, true)} |`),
+    ...compatRows(models).map((r) => `| ${r.name} | ${statusText(r, true)} | ${r.protocol} | ${r.connection} | ${r.media} | ${creditText(r, true)} |`),
   ];
   const notPlanned = NOT_PLANNED.map((n) => `- **${n.name}**: not planned. ${n.why}`);
   return [
@@ -99,7 +103,7 @@ export function compatMarkdown(models) {
     `printers move from 🧪 to ✅. **Missing a label or tape size?** [Request it](${LABEL_REQUEST_URL}).`,
     'The app links to these forms pre-filled with your printer, label, OS and browser.',
     '',
-    '✅ **Tested**: printed on real hardware (where a name is given, that person reported it and we have not repeated the test). 🧪 **Experimental**: uses a protocol path checked against a',
+    '✅ **Tested**: printed on real hardware (where a name is given, that is who claims it, in the pull request linked; we have not repeated the test). 🧪 **Experimental**: uses a protocol path checked against a',
     'reference implementation, but nobody has printed on that model with this app yet.',
     '⬜ **Unimplemented**: not supported yet.',
     '',

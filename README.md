@@ -154,7 +154,7 @@ right, copy it; don't make users discover the same problems again.
 | Brother QL-1100 | 🧪 Experimental | Brother QL raster | USB | DK rolls and labels, up to 104 mm |  |
 | Brother QL-1110NWB | 🧪 Experimental | Brother QL raster | USB | DK rolls and labels, up to 104 mm |  |
 | Brother QL-1115NWB | 🧪 Experimental | Brother QL raster | USB | DK rolls and labels, up to 104 mm |  |
-| Casio KL-P1000 | ✅ Tested (reported by Dteyn) | Casio / Pegg raster | USB (WinUSB driver on Windows) | XR tape, up to 18 mm; tested on Windows with 6, 9 and 18 mm tape; 12 mm and other systems not yet | Dteyn ([#14](https://github.com/mofosyne/web-label-editor/pull/14)); protocol from Pegg |
+| Casio KL-P1000 | ✅ Tested (claimed by Dteyn [#14](https://github.com/mofosyne/web-label-editor/pull/14)) | Casio / Pegg raster | USB (WinUSB driver on Windows) | XR tape, up to 18 mm; tested on Windows with 6, 9 and 18 mm tape; 12 mm and other systems not yet | Dteyn ([#14](https://github.com/mofosyne/web-label-editor/pull/14)); protocol from Pegg |
 | Casio MP-1000 | 🧪 Experimental | Casio / Pegg raster | USB (WinUSB driver on Windows) | XR tape, up to 18 mm; the same printer to the software as the KL-P1000; not yet tried | Dteyn ([#14](https://github.com/mofosyne/web-label-editor/pull/14)); protocol from Pegg |
 | Casio KP-C10 | 🧪 Experimental | Casio / Pegg raster | USB (WinUSB driver on Windows) | KP roll, up to 13 mm; from Pegg and Casio's FA-B30 software; not yet tried | Dteyn ([#14](https://github.com/mofosyne/web-label-editor/pull/14)); protocol from Pegg |
 | Casio KP-C50 | 🧪 Experimental | Casio / Pegg raster | USB (WinUSB driver on Windows) | KP roll, up to 13 mm; from Pegg and Casio's FA-B30 software; not yet tried | Dteyn ([#14](https://github.com/mofosyne/web-label-editor/pull/14)); protocol from Pegg |
@@ -173,7 +173,7 @@ right, copy it; don't make users discover the same problems again.
 printers move from 🧪 to ✅. **Missing a label or tape size?** [Request it](https://github.com/mofosyne/web-label-editor/issues/new?template=label-request.yml).
 The app links to these forms pre-filled with your printer, label, OS and browser.
 
-✅ **Tested**: printed on real hardware (where a name is given, that person reported it and we have not repeated the test). 🧪 **Experimental**: uses a protocol path checked against a
+✅ **Tested**: printed on real hardware (where a name is given, that is who claims it, in the pull request linked; we have not repeated the test). 🧪 **Experimental**: uses a protocol path checked against a
 reference implementation, but nobody has printed on that model with this app yet.
 ⬜ **Unimplemented**: not supported yet.
 
