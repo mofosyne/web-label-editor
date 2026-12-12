@@ -403,7 +403,7 @@ details.menu .menu-list a { color: inherit; text-decoration: none; padding: 7px 
 .roll-code strong { font-size: 16px; letter-spacing: .08em; }
 .roll-code code { font: 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; user-select: all; }
 
-dialog.about { width: min(820px, calc(100vw - 32px)); }
+dialog.about { width: min(1240px, calc(100vw - 32px)); }
 dialog.about .about-body { max-height: calc(100vh - 220px); overflow-y: auto; margin-bottom: 14px; }
 dialog.about h3 { font-size: 14px; margin: 16px 0 6px; }
 dialog.about ul, dialog.about ol { margin: 6px 0; padding-left: 20px; }
@@ -417,16 +417,15 @@ table.compat th, table.compat td { text-align: left; padding: 5px 8px; border-bo
 table.compat th { color: var(--muted); font-weight: 600; }
 table.compat tr.tested td:first-child { font-weight: 600; }
 table.compat tr.unimplemented td { color: var(--muted); }
-table.compat .credit { color: var(--muted); font-size: 11.5px; font-weight: 400; margin-top: 2px; }
 /* Narrow windows: each printer is a small card instead of a table that scrolls sideways. */
-@media (max-width: 640px) {
+@media (max-width: 760px) {
   table.compat thead { display: none; }
   table.compat, table.compat tbody, table.compat tr, table.compat td { display: block; width: 100%; box-sizing: border-box; }
   table.compat tr { border-bottom: 1px solid var(--border); padding: 6px 0; }
   table.compat td { border: 0; padding: 2px 8px; }
   table.compat td:first-child { font-size: 14px; }
   table.compat td:not(:first-child):not(:empty)::before { content: attr(data-label) ': '; color: var(--muted); }
-  table.compat td[data-label="Labels / notes"]:empty, table.compat td[data-label="Connection"]:empty { display: none; }
+  table.compat td:empty { display: none; }
 }
 
 details.section { margin: 18px 0 8px; }

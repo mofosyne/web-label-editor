@@ -2,7 +2,7 @@
 // Welcome / help pages shown in a dialog: what this is, how to start, the
 // printer compatibility table (generated from the models, like the README)
 // and tips. Shown once on the first visit and from the Help button.
-import { compatRows, NOT_PLANNED, STATUS_LABEL, claimText, creditText } from './compat.js';
+import { compatRows, NOT_PLANNED, STATUS_LABEL, testerText, creditText } from './compat.js';
 import { REPO_URL, printerReportUrl, labelRequestUrl } from './report.js';
 import { OTHER_TOOLS, OTHER_TOOLS_INTRO, AIMS, LOOK_ELSEWHERE, AI_TAG, AI_NOTE } from './others.js';
 import { CREDITS, CREDITS_INTRO } from './credits.js';
@@ -96,30 +96,29 @@ function about(go) {
 
 function printers(models) {
   const rows = compatRows(models);
-  // Who added a printer and who says it works go under the name and the
-  // status, small, so the table keeps five columns.
-  const sub = (text) => (text ? el('div', { className: 'credit', textContent: text }) : null);
-  const heads = ['Printer', 'Status', 'Protocol', 'Connection', 'Labels / notes'];
-  const cell = (label, ...kids) => {
-    const td = el('td', {}, ...kids.filter(Boolean));
+  const heads = ['Printer', 'Status', 'Tested by', 'Protocol', 'Connection', 'Labels / notes', 'Added by'];
+  const cell = (label, text) => {
+    const td = el('td', { textContent: text });
     td.setAttribute('data-label', label);
     return td;
   };
   const table = el('table', { className: 'compat' },
     el('thead', {}, el('tr', {}, ...heads.map((h) => el('th', { textContent: h })))),
     el('tbody', {}, ...rows.map((r) => el('tr', { className: r.status },
-      cell(heads[0], r.name, sub(creditText(r) && `Added by ${creditText(r)}`)),
-      cell(heads[1], STATUS_LABEL[r.status], sub(claimText(r))),
-      cell(heads[2], r.protocol),
-      cell(heads[3], r.connection),
-      cell(heads[4], r.media),
+      cell(heads[0], r.name),
+      cell(heads[1], STATUS_LABEL[r.status]),
+      cell(heads[2], testerText(r)),
+      cell(heads[3], r.protocol),
+      cell(heads[4], r.connection),
+      cell(heads[5], r.media),
+      cell(heads[6], creditText(r)),
     ))));
   return [
     el('div', { className: 'table-scroll' }, table),
     p(b('Tried a printer?'), ' ', link(printerReportUrl({ printer: '' }), 'Report how it went'), ', whether it worked or not: '
       + 'reports are how printers move from 🧪 to ✅. ', b('Missing a label or tape size?'), ' ',
     link(labelRequestUrl({ printer: '' }), 'Request it'), '.'),
-    p(b('✅ Tested'), ': printed on real hardware. ', b('🧪 Experimental'), ': the protocol is checked against a reference '
+    p(b('✅ Tested'), ': printed on real hardware. ', b('Tested by'), ' is who says so (we have not repeated the test); ', b('Added by'), ' is who added the printer. ', b('🧪 Experimental'), ': the protocol is checked against a reference '
       + 'implementation, but nobody has printed on that model with this app yet. ', b('⬜ Unimplemented'), ': not supported yet.'),
     ...NOT_PLANNED.map((n) => p(b(n.name), `: not planned. ${n.why}`)),
   ];
