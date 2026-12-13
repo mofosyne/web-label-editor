@@ -31,6 +31,17 @@ test('quick or merged changes form one step; unchanged states are ignored', () =
   assert.equal(h.undo(), 'abcd');
 });
 
+test('amending the current state adds no step and keeps redo', () => {
+  let t = 0;
+  const h = new UndoHistory('a', { now: () => t });
+  h.amend('A');
+  assert.equal(h.canUndo, false);
+  t = 1000; h.record('b');
+  assert.equal(h.undo(), 'A');
+  h.amend('AA');
+  assert.equal(h.redo(), 'b');
+});
+
 test('history is capped', () => {
   let t = 0;
   const h = new UndoHistory('0', { limit: 3, now: () => t });

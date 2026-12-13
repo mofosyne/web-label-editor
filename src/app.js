@@ -3,7 +3,7 @@ import { MODELS, mediumMargins } from './printers/models.js';
 import { LANGUAGES, LANGUAGE_NAMES, printerRecord, encodePbm } from './printers/generic.js';
 import { ALL_ICONS, ICON_GROUPS, SYMBOLS } from './icons.js';
 import { UI_ICONS } from './lucide.js';
-import { renderDesign, thresholdedImage, imageGeometry, bitmapToCanvas, itemError, quarterTurns, userMarginsMm } from './render.js';
+import { renderDesign, thresholdedImage, imageGeometry, bitmapToCanvas, itemError, quarterTurns, userMarginsMm, loadImage } from './render.js';
 import {
   parseData, usedFields, hasFields, usesData, chosenRows, fieldValues, fillItems, labelRuns, counterText, COUNTER,
   fieldTag, toTsv, EXAMPLES, DATA_FORMATS, formatData, dataFormat, withHeader, withoutHeader, looksHeaderless,
@@ -542,7 +542,10 @@ function option(id) {
 
 let pending = false;
 function refresh({ props = false, setup = false } = {}) {
-  if (setup) buildSetup();
+  if (setup) {
+    useServerPrinter();
+    buildSetup();
+  }
   if (props) buildProps();
   if (pending) return;
   pending = true;
@@ -1710,8 +1713,9 @@ function defaultMedium(m) {
 // Runs a change of label or tape; if the design then no longer fits the
 // safe area, it is moved in and shrunk evenly until it does, so text that
 // fitted the old label isn't cut off on the new one. A design that still
-// fits is left alone (undo brings back the old size).
-function keepFitting(change) {
+// fits is left alone (undo brings back the old size, unless the design was
+// never shown at it: `undoable` false).
+function keepFitting(change, { undoable = true } = {}) {
   const before = last && design.items.map((it, i) => {
     const b = last.bounds[i];
     const slot = b && last.slots.find((sl) => sl.lane === last.lanes[i]);
@@ -1752,7 +1756,7 @@ function keepFitting(change) {
       it.textSize = sc(it.textSize);
     }
   }
-  if (f < 1) showBanner(`The design was shrunk to ${Math.round(f * 100)}% to fit this label. Undo (Ctrl+Z) brings it back.`);
+  if (f < 1) showBanner(`The design was shrunk to ${Math.round(f * 100)}% to fit this label.${undoable ? ' Undo (Ctrl+Z) brings it back.' : ''}`);
 }
 
 function selectMedium(value) {
@@ -1833,7 +1837,8 @@ function addRollFromCode() {
   const all = Object.entries(MODELS).flatMap(([printer, m]) => m.media.map((md) => ({ printer, id: md.id })));
   try {
     const parsed = parseRollCode(code, all.map((x) => x.id));
-    const printer = all.find((x) => x.id === parsed.medium).printer;
+    const takers = all.filter((x) => x.id === parsed.medium).map((x) => x.printer);
+    const printer = takers.includes(design.printer) ? design.printer : takers[0];
     let roll = rolls.find((r) => r.id === parsed.id);
     if (roll && !confirm(`Roll ${parsed.id} ("${roll.name}") is already saved. Replace its calibration with this code?`)) return;
     if (roll) {
@@ -1844,6 +1849,11 @@ function addRollFromCode() {
       rolls.push(roll);
     }
     saveRolls();
+    if (design.printer !== printer && transport?.server && MODELS[transport.info.model]) {
+      showBanner(`Roll ${roll.id} saved. It is for the ${MODELS[printer].name}, not for the printer on this print server.`);
+      refresh({ setup: true });
+      return;
+    }
     if (design.printer !== printer) {
       design.printer = printer;
       disconnect();
@@ -1856,6 +1866,10 @@ function addRollFromCode() {
   }
 }
 
+// The USB vendor ID for the printer's record: the connected one's, else the
+// one its entry has.
+const usbVendor = () => transport?.device?.vendorId ?? model().preset?.usbVendor;
+
 // Pre-filled GitHub issue links for this printer and label.
 function reportUrl() {
   const m = model();
@@ -1866,7 +1880,7 @@ function reportUrl() {
       label: medium().name,
       connection: transport?.label,
       settings: `Settings (Load settings… reads this back):\n${JSON.stringify(c, null, 2)}\n\n`
-        + `Record for catalog/printers.rec:\n${printerRecord(c, adjust())}`,
+        + `Record for catalog/printers.rec:\n${printerRecord(c, adjust(), { usbVendor: usbVendor() })}`,
     });
   }
   return printerReportUrl({ printer: m.name, label: medium().name, connection: transport?.label });
@@ -2082,7 +2096,7 @@ function genericReport() {
     version: 1,
     printer: m.config,
     adjust: adjust(),
-    record: printerRecord(m.config, adjust()),
+    record: printerRecord(m.config, adjust(), { usbVendor: usbVendor() }),
     label: medium().name,
     connection: transport?.label ?? null,
     system: systemInfo(),
@@ -2179,19 +2193,35 @@ async function findPrintServer() {
   if (printServer === undefined) printServer = await HttpTransport.discover();
   if (!printServer) return false;
   const { model: id, medium: mediumId } = printServer.info;
-  if (MODELS[id] && design.printer !== id) {
-    design.printer = id;
-    delete design.roll;
-    keepFitting(() => { design.medium = defaultMedium(model()); });
-  }
+  transport = printServer;
+  useServerPrinter();
+  undo.amend(JSON.stringify(design)); // not a step to undo: the other printer isn't here
   if (mediumId && model().media.some((m) => m.id === mediumId) && design.medium !== mediumId) {
     keepFitting(() => selectMedium(mediumId));
   }
   if (!MODELS[id]) showBanner(`The print server names a printer this editor doesn't know ("${id}"). Pick it in the Printer panel.`);
-  transport = printServer;
   setStatus(`Connected: ${transport.label}`, true);
   refresh({ setup: true });
   return true;
+}
+
+// On a print server the printer is the server's, also for a design that was
+// made for another one (a new, opened or undone design): its menu is fixed,
+// and the server passes on whatever it gets, so another printer's commands
+// would reach this one.
+function useServerPrinter() {
+  if (!transport?.server) return;
+  const { model: id, medium: mediumId } = transport.info;
+  if (!MODELS[id] || design.printer === id) return;
+  // Measured as it is now, for keepFitting: it may not have been drawn yet.
+  // Pictures still loading have no size to go by: the design is left as it is.
+  const loading = design.items.some((it) => it.type === 'image' && (!loadImage(it.src) || (it.mask && !loadImage(it.mask))));
+  last = loading ? null : renderView(viewDesign());
+  design.printer = id;
+  delete design.roll;
+  keepFitting(() => {
+    design.medium = model().media.some((m) => m.id === mediumId) ? mediumId : defaultMedium(model());
+  }, { undoable: false });
 }
 
 // Reconnects quietly to a printer this site may already use (after a

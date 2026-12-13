@@ -148,12 +148,15 @@ export function applyPrinters(text, models) {
     if (!id || models[id]) throw new Error(`printer record ${id ?? '(no Id)'}: missing or duplicate Id`);
     const language = field(rec, 'Language');
     if (!['zpl', 'tspl', 'escpos'].includes(language)) throw new Error(`printer record ${id}: unknown Language "${language}"`);
+    const usbVendor = field(rec, 'UsbVendor');
+    if (usbVendor && !/^[0-9a-f]{4}$/.test(usbVendor)) throw new Error(`printer record ${id}: UsbVendor is not four hex digits ("${usbVendor}")`);
     models[id] = genericPrinter({
       id,
       name: field(rec, 'Name'),
       brand: field(rec, 'Brand') ?? 'Other',
       status: field(rec, 'Status') === 'tested' ? 'tested' : 'experimental',
       source: field(rec, 'Source'),
+      usbVendor: usbVendor ? parseInt(usbVendor, 16) : null,
       printer: { language, dpi: num('Dpi', 203), headMm: num('HeadMm', 104), rotate: /^(yes|true|1)$/i.test(field(rec, 'Rotate') ?? '') },
       defaults: {
         kind: num('DefaultLengthMm', 152.4) ? 'diecut' : 'continuous',

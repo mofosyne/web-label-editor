@@ -202,7 +202,7 @@ dialog.help .row { justify-content: flex-end; margin: 0; }
 .panel.collapsed .panel-toggle .rail-label { display: block; writing-mode: vertical-rl; letter-spacing: .04em; }
 
 .row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
-.note { color: var(--muted); font-size: 12px; margin: 6px 0; }
+.note { color: var(--muted); font-size: 12px; margin: 6px 0; overflow-wrap: anywhere; }
 .note.error { color: var(--danger); }
 
 .stage { padding: 16px; min-width: 0; }

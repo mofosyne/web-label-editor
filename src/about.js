@@ -212,6 +212,10 @@ function tips() {
         + 'n + d mm, set ', b('Feed X'), ' to −d; a Y line gives ', b('Across Y'), ' the same way.'),
       li(b('Save as roll…'), ' stores a calibration for one roll (handy for third-party labels) with a short ID to write '
         + 'on it. Its calibration code sets the roll up on another computer.')),
+    el('h3', { textContent: 'Printers on the network' }),
+    el('ul', {},
+      li(b('Printer on Wi-Fi or Ethernet?'), ' Browsers can\'t reach it themselves: a small print server, part of File → Download '
+        + 'for offline use, passes labels on to it. ', link(`${REPO_URL}#sharing-a-printer-on-the-network`, 'How to set it up'), '.')),
     el('h3', { textContent: 'Your designs' }),
     p(b('My labels'), ' keeps your saved labels: open one, use it as a template for a new label, download them '
       + '(one .labelweb.png each, or all in a zip) or import them. ', b('History'), ' lists what you printed, so you '

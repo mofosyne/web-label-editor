@@ -34,6 +34,7 @@ HeadMm: 104
 Rotate: no
 DefaultWidthMm: 101.6
 DefaultLengthMm: 152.4
+UsbVendor: 0a5f
 Status: experimental
 Source: (link to this issue)
 ```
@@ -53,6 +54,11 @@ Source: (link to this issue)
    - `FeedMm` / `AcrossMm` only when the reporter needed a position
      adjustment that will apply to every unit of that model. A small offset
      is more likely their unit: leave it out and say so.
+   - `UsbVendor` (when the printer was connected by USB): its maker's USB ID,
+     the part before the colon in `lsusb`. With it the app reconnects to the
+     printer by itself. A maker not in the list yet also needs a udev rule, in
+     `src/help.js` (`KNOWN_DEVICES`), `scripts/package.mjs` (`VENDORS`) and the
+     README's Linux setup.
    - Several models of one series that share the settings: one record each,
      or one record named for the series ("Zebra GK420d / GK420t").
 3. **Check it:** `recfix catalog/printers.rec`, then the
