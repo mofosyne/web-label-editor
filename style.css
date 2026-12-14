@@ -109,6 +109,10 @@ label.inline { display: flex; align-items: center; gap: 6px; color: var(--text);
 }
 .copies { display: flex; align-items: center; gap: 6px; margin: 0; }
 .copies input { width: 56px; }
+/* More than one copy: hard to miss before printing. */
+.copies.many { color: #b45309; font-weight: 600; }
+.copies.many input { border-color: #d97706; box-shadow: 0 0 0 1px #d97706; }
+@media (prefers-color-scheme: dark) { .copies.many { color: #fbbf24; } }
 
 .pill {
   display: inline-block;

@@ -2262,11 +2262,14 @@ async function print() {
     if (problem) { showBanner(problem); return; }
     recordPrint(copies);
     const next = batch ? advanceCounter(batch.length) : '';
+    // Copies goes back to 1 after a print, so the next one isn't a stack by accident.
+    const reset = copies > 1 ? ` Printed ${copies} copies; Copies is back to 1.` : '';
+    if (copies > 1) setCopies(1);
     if (model().status !== 'tested') {
-      showBanner(`Sent to the ${model().name}, which nobody has reported on yet. Did it print correctly?${next}`,
+      showBanner(`Sent to the ${model().name}, which nobody has reported on yet. Did it print correctly?${next}${reset}`,
         { label: 'Report how it went', onClick: () => window.open(reportUrl(), '_blank', 'noopener') });
     } else {
-      showBanner([...(loaded?.warnings ?? []), next.trim()].filter(Boolean).join('; '));
+      showBanner([...(loaded?.warnings ?? []), next.trim(), reset.trim()].filter(Boolean).join('; '));
     }
   } catch (err) {
     if (err.usbProblem) showUsbProblem(err);
@@ -2356,9 +2359,21 @@ function setPrintLabel(text) {
 }
 
 // How many labels Print makes, on its button.
+// Copies above 1 shows on the Print button and marks the Copies box, so a
+// stack of labels is never a surprise.
+function setCopies(n) {
+  $('copies').value = String(n);
+  syncCopies();
+}
+function syncCopies() {
+  const many = (parseInt($('copies').value, 10) || 1) > 1;
+  $('copies').closest('.copies').classList.toggle('many', many);
+  setPrintLabel(printText());
+}
+
 function printText() {
-  if (!hasFields(design)) return 'Print';
   const copies = Math.max(1, Math.min(99, parseInt($('copies').value, 10) || 1));
+  if (!hasFields(design)) return copies > 1 ? `Print ${copies} copies` : 'Print';
   const n = labelRuns(design, copies).length;
   return n > 1 ? `Print ${n} labels` : 'Print';
 }
@@ -4734,7 +4749,7 @@ function wire() {
     if (e.target.files[0]) loadDataFile(e.target.files[0]);
     e.target.value = '';
   };
-  $('copies').addEventListener('input', () => { dataBarKey = ''; refresh(); });
+  $('copies').addEventListener('input', () => { dataBarKey = ''; refresh(); syncCopies(); });
   const shapeMenu = $('shape-menu');
   shapeMenu.addEventListener('click', (e) => {
     const b = e.target.closest('[data-shape]');
