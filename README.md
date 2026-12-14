@@ -167,6 +167,7 @@ right, copy it; don't make users discover the same problems again.
 | Zebra ZD410 / ZD411 (203 dpi) | 🧪 Experimental | ZPL | USB, Bluetooth | Any size you enter |  |
 | Rollo X1038 | 🧪 Experimental | TSPL | USB, Bluetooth | Any size you enter |  |
 | Rollo Wireless X1040 (by USB) | 🧪 Experimental | TSPL | USB, Bluetooth | Any size you enter |  |
+| Xprinter XP-420B | 🧪 Experimental | ZPL | USB, Bluetooth | Any size you enter |  |
 | Other label printers speaking ZPL, TSPL or ESC/POS raster | 🧪 Experimental | ZPL, TSPL or ESC/POS raster (you describe the printer) | USB, Bluetooth | Any size you enter |  |
 
 **Tried a printer?** [Report how it went](https://github.com/mofosyne/web-label-editor/issues/new?template=printer-report.yml), whether it worked or not: reports are how
@@ -180,7 +181,8 @@ reference implementation, but nobody has printed on that model with this app yet
 - **DYMO LabelWriter 550 / 550 Turbo / 5XL**: not planned. Only print on DYMO labels with an authentication chip.
 <!-- compat:end -->
 
-Brand-specific notes (what a printer cannot do, its quirks): [Casio](docs/printers/casio.md).
+Brand-specific notes (what a printer cannot do, its quirks): [Casio](docs/printers/casio.md),
+[Xprinter](docs/printers/xprinter.md).
 
 The same table is in the app under **Help → Printers**. Adding a printer is
 described [below](#adding-a-printer).
@@ -194,7 +196,7 @@ described [below](#adding-a-printer).
   *File → Download for offline use* (or
   [web-label-editor.zip](https://mofosyne.github.io/web-label-editor/web-label-editor.zip))
   is the whole app with two scripts. On Linux, `sudo ./install-udev-rules.sh`
-  once (USB access for DYMO and Brother printers, `--remove` to undo), then
+  once (USB access for DYMO, Brother and Xprinter printers, `--remove` to undo), then
   `./start.sh`: it serves the app on this computer only, at
   `http://localhost:8737/`, and opens it in Chromium, Chrome or Edge. It
   needs Python 3, which most Linux systems have. Opening `index.html`
@@ -213,6 +215,14 @@ and Print sends the label there.
 
 ```sh
 python3 scripts/print-server.py --model dymo-lw450 --device /dev/usb/lp0
+```
+
+A printer that is on the network itself (Wi-Fi or Ethernet, raw jobs on TCP
+port 9100) needs this too, even for one computer: browsers can't open that
+connection, so the server does. Give it the printer's address:
+
+```sh
+python3 scripts/print-server.py --model xprinter-xp-420b --network 192.168.1.50
 ```
 
 That is the reference server (standard-library Python, also in the offline
@@ -291,6 +301,9 @@ The app has its own welcome page and **Help** with the same information.
   fits it to its box; a QR code, barcode, symbol or image fills the safe
   area across the label (staying where you put it along it) and follows it
   when the tape, label or margins change (on a roll, what comes after it moves along).
+- **Printers on Wi-Fi or Ethernet:** the print server in the offline download
+  passes labels on to a printer with its own network address (see
+  [Sharing a printer on the network](#sharing-a-printer-on-the-network)).
 - **Favourite printers and labels:** the ★ beside the Model and Media menus
   puts the current choice in a Favourites group at the top of the list, for
   the few you actually use among the dozens listed. Kept in this browser.
@@ -382,13 +395,16 @@ system is keeping the browser out. The fix depends on the OS.
 Give your desktop user access to the printers with a udev rule:
 
 ```sh
-sudo tee /etc/udev/rules.d/60-label-printers.rules <<'RULES'
+sudo tee /etc/udev/rules.d/60-label-printer.rules <<'RULES'
 # DYMO
 SUBSYSTEM=="usb", ATTRS{idVendor}=="0922", TAG+="uaccess"
 # Brother
 SUBSYSTEM=="usb", ATTRS{idVendor}=="04f9", TAG+="uaccess"
 # Casio
 SUBSYSTEM=="usb", ATTRS{idVendor}=="07cf", TAG+="uaccess"
+# Xprinter (the second rule keeps the kernel's printer driver off it)
+SUBSYSTEM=="usb", ATTRS{idVendor}=="2d37", TAG+="uaccess"
+ACTION=="bind", SUBSYSTEM=="usb", DRIVER=="usblp", ATTRS{idVendor}=="2d37", RUN+="/bin/sh -c 'echo %k > /sys/bus/usb/drivers/usblp/unbind'"
 RULES
 sudo udevadm control --reload-rules && sudo udevadm trigger
 ```

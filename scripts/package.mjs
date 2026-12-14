@@ -20,13 +20,16 @@ import { cpSync, mkdirSync, rmSync, writeFileSync, chmodSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { appFiles, ROOT } from './app-files.mjs';
+import { releaseRule } from '../src/help.js';
 
 const DIST = join(ROOT, 'dist');
 const SITE = join(DIST, 'site');
 const APP = join(DIST, 'web-label-editor');
 const PORT = 8737;
-// USB vendors whose printers the app drives: DYMO and Brother.
-const VENDORS = [['0922', 'DYMO'], ['04f9', 'Brother']];
+// USB vendors whose printers the app drives: DYMO, Brother and Xprinter.
+const VENDORS = [['0922', 'DYMO'], ['04f9', 'Brother'], ['2d37', 'Xprinter']];
+// Those the kernel's printer driver is kept off (see src/help.js).
+const RELEASED = ['2d37'];
 
 const START = `#!/bin/sh
 # Starts Web Label Editor from this folder, without internet: a small web
@@ -75,7 +78,7 @@ wait "$SERVER"
 `;
 
 const UDEV = `#!/bin/sh
-# Lets the browser use DYMO and Brother label printers over USB on Linux: a
+# Lets the browser use DYMO, Brother and Xprinter label printers over USB on Linux: a
 # udev rule that gives the person logged in at the computer (uaccess) access
 # to their USB devices.
 #
@@ -83,7 +86,8 @@ const UDEV = `#!/bin/sh
 #   sudo ./install-udev-rules.sh --remove   undo
 #
 # If the browser still can't open the printer, the kernel's printer driver
-# (usblp) may hold it: the app's USB setup help explains that case.
+# (usblp) may hold it: the app's USB setup help explains that case. For
+# Xprinter a second rule keeps usblp off the printer.
 RULES=/etc/udev/rules.d/60-label-printer.rules
 if [ "$(id -u)" != 0 ]; then
   echo "Run it with sudo: sudo $0 $*"
@@ -97,7 +101,7 @@ if [ "$1" = --remove ]; then
 fi
 cat > "$RULES" <<'RULES_END'
 # Web Label Editor: USB access to label printers for the user at the desktop.
-${VENDORS.map(([id, name]) => `# ${name}\nSUBSYSTEM=="usb", ATTRS{idVendor}=="${id}", TAG+="uaccess"`).join('\n')}
+${VENDORS.map(([id, name]) => `# ${name}\nSUBSYSTEM=="usb", ATTRS{idVendor}=="${id}", TAG+="uaccess"${RELEASED.includes(id) ? `\n${releaseRule(parseInt(id, 16))}` : ''}`).join('\n')}
 RULES_END
 udevadm control --reload-rules && udevadm trigger
 echo "Installed $RULES. Unplug the printer and plug it back in, then Connect in the editor."
@@ -124,6 +128,8 @@ Firefox and Safari can design labels but can't print: they have no WebUSB.
 3. Or share a printer on the network (e.g. from a Raspberry Pi), so any
    browser on it can print, phones, Firefox and Safari included:
      python3 print-server.py --model dymo-lw450 --device /dev/usb/lp0
+   or, for a printer that is on the network itself (Wi-Fi or Ethernet):
+     python3 print-server.py --model xprinter-xp-420b --network 192.168.1.50
    then open http://<this computer>:8740/ on the other devices. --model is
    the editor's printer id; the list is in docs/PRINT-SERVER-API.md on
    GitHub. Anyone on the network can print, so use it on one you trust.

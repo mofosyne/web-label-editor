@@ -28,6 +28,11 @@ export class UndoHistory {
     return true;
   }
 
+  // Replaces the current state without making a step of it.
+  amend(state) {
+    this.current = state;
+  }
+
   // Starts a new step at the next change, however soon it comes.
   checkpoint() {
     this.lastAt = -Infinity;

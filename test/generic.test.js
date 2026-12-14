@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {
   rasterLines, encodeZpl, encodeTspl, encodeEscPos, customMedium, genericPrinter, GENERIC_DEFAULTS,
 } from '../src/printers/generic.js';
+import { jobBitmap } from '../src/layout.js';
 
 // A strip 3 dots long, 10 across, with one dot at its left end, top row.
 const strip = () => {
@@ -11,7 +12,7 @@ const strip = () => {
   data[0] = 1; // x 0, y 0
   return { width: 3, height: 10, data };
 };
-const text = (bytes) => String.fromCharCode(...bytes);
+const text = (bytes) => Buffer.from(bytes).toString('latin1');
 
 test('raster lines: left end first, the strip\'s bottom row at the left; turned round with rotate', () => {
   const lines = rasterLines(strip(), 2);
@@ -29,6 +30,26 @@ test('ZPL: one ^GF field, gap sensing on labels, darkness when set', () => {
   assert.match(z, /^\^XA\n\^MNY\n\^PW16\n\^LL3\n\^LH0,0\n~SD15\n\^FO0,0\^GFA,6,6,2,004000000000\^FS\n\^PQ1\n\^XZ\n$/);
   assert.match(text(encodeZpl(strip(), GENERIC_DEFAULTS, { continuous: true })), /\^MNN/);
   assert.doesNotMatch(text(encodeZpl(strip(), GENERIC_DEFAULTS, { continuous: true })), /~SD/);
+});
+
+test('ZPL: a label over the ^GF size limit goes as several graphics that join up', () => {
+  // 4 × 6 inches at 203 dpi, with a dot in every line so each is told apart.
+  const [width, height] = [1218, 812];
+  const data = new Uint8Array(width * height);
+  for (let x = 0; x < width; x++) data[(x % height) * width + x] = 1;
+  const z = text(encodeZpl({ width, height, data }, GENERIC_DEFAULTS, { continuous: false }));
+  const parts = [...z.matchAll(/\^FO0,(\d+)\^GFA,(\d+),(\d+),102,([0-9A-F]+)\^FS/g)];
+  assert.equal(parts.length, 2);
+  let y = 0;
+  for (const [, at, total, same, hex] of parts) {
+    assert.equal(Number(at), y, 'starts where the last one ended');
+    assert.ok(Number(total) <= 99999);
+    assert.deepEqual([total, hex.length / 2], [same, Number(total)]);
+    y += total / 102;
+  }
+  assert.equal(y, width);
+  const whole = rasterLines({ width, height, data }, 102).map((l) => Buffer.from(l).toString('hex').toUpperCase()).join('');
+  assert.equal(parts.map((p) => p[4]).join(''), whole);
 });
 
 test('TSPL: size, gap, inverted bitmap (0 prints), print', () => {
@@ -66,10 +87,13 @@ test('a report\'s record goes into catalog/printers.rec and comes back as that p
   const { printerRecord } = await import('../src/printers/generic.js');
   const { readFileSync } = await import('node:fs');
   const cfg = { ...GENERIC_DEFAULTS, name: 'Zebra ZT230', language: 'zpl', dpi: 203, headMm: 104, rotate: true, widthMm: 57, lengthMm: 32 };
-  const record = printerRecord(cfg, { feedMm: -1.5, acrossMm: 0 }, 'https://github.com/mofosyne/web-label-editor/issues/99');
+  const record = printerRecord(cfg, { feedMm: -1.5, acrossMm: 0 },
+    { source: 'https://github.com/mofosyne/web-label-editor/issues/99', usbVendor: 0x0a5f });
   assert.match(record, /^Id: zebra-zt230\nName: Zebra ZT230\nBrand: Zebra\nLanguage: zpl\n/);
   assert.match(record, /\nFeedMm: -1.5\n/);
   assert.doesNotMatch(record, /AcrossMm/);
+  assert.match(record, /\nUsbVendor: 0a5f\n/);
+  assert.doesNotMatch(printerRecord(cfg), /UsbVendor/, 'not known');
   const header = readFileSync(new URL('../catalog/printers.rec', import.meta.url), 'utf8');
   const generic = genericPrinter();
   const models = applyPrinters(`${header}\n${record}\n`, { generic });
@@ -83,6 +107,32 @@ test('a report\'s record goes into catalog/printers.rec and comes back as that p
   assert.deepEqual([m.config.language, m.dpi, m.config.rotate, m.media[0].name], ['zpl', 203, true, 'Your labels, 50 × 25 mm']);
   assert.equal(genericPrinter().configure({}).config.widthMm, 101.6);
   assert.equal(models['zebra-zt230'].configure({}).config.widthMm, 57, 'starts from the recorded label');
+});
+
+test('a record\'s USB vendor: its devices or any USB printer, so it can reconnect', async () => {
+  const { applyPrinters } = await import('../src/catalog.js');
+  const { readFileSync } = await import('node:fs');
+  const printers = readFileSync(new URL('../catalog/printers.rec', import.meta.url), 'utf8');
+  const models = applyPrinters(printers, { generic: genericPrinter() });
+  assert.deepEqual(models['xprinter-xp-420b'].usbFilters, [{ vendorId: 0x2d37 }, { classCode: 7 }]);
+  assert.equal(models['xprinter-xp-420b'].config.rotate, true, 'its first line comes out last');
+  assert.deepEqual(models['zebra-gk420d'].usbFilters, [], 'unknown: any USB device');
+  assert.deepEqual(models.generic.usbFilters, []);
+  const bad = printers.replace('UsbVendor: 2d37', 'UsbVendor: 0x2d37');
+  assert.throws(() => applyPrinters(bad, { generic: genericPrinter() }), /UsbVendor is not four hex digits/);
+});
+
+test('the position adjustment moves the print both ways, also turned round', () => {
+  // A 160-dot strip with a mark across it at dot 80.
+  const [width, height] = [160, 8];
+  const data = new Uint8Array(width * height);
+  for (let y = 0; y < height; y++) data[y * width + 80] = 1;
+  const mark = (rotate, feed) => {
+    const job = jobBitmap({ width, height, data }, { skip: 0 }, { config: { rotate } }, { feed });
+    return rasterLines(job, 1, rotate).findIndex((line) => line[0]);
+  };
+  assert.deepEqual([-6, 0, 6].map((f) => mark(false, f)), [74, 80, 86]);
+  assert.deepEqual([-6, 0, 6].map((f) => mark(true, f)), [85, 79, 73], 'the first line comes out last');
 });
 
 test('Kind chooses die-cut or continuous; the length is kept for switching back', () => {

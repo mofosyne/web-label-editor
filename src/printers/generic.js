@@ -5,7 +5,7 @@
 // set of settings, sent in with the printer report, becomes a proper entry.
 //
 //   zpl     Zebra Programming Language: Zebra and the many printers that
-//           emulate it. The label goes as one ^GF graphic field.
+//           emulate it. The label goes as ^GF graphics, one unless it is large.
 //   tspl    TSC's language, spoken by most budget 4 × 6 shipping printers
 //           (BITMAP command).
 //   escpos  ESC/POS raster (GS v 0), from receipt printers; many small
@@ -80,16 +80,24 @@ export function encodePbm(bitmap) {
 }
 const hex = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0').toUpperCase()).join('');
 
+// The most bytes one ^GF graphic may have (Zebra's ZPL manual). A 4 × 6 inch
+// label at 203 dpi has more, so it goes as several, one below the other.
+const ZPL_GRAPHIC_MAX = 99999;
+
 // cfg: the user's settings; job: { continuous, dpmm }.
 export function encodeZpl(bitmap, cfg, { continuous }) {
   const bytes = Math.ceil(bitmap.height / 8);
   const lines = rasterLines(bitmap, bytes, cfg.rotate);
-  const total = bytes * lines.length;
+  const band = Math.floor(ZPL_GRAPHIC_MAX / bytes);
   let s = '^XA\n';
   s += `^MN${continuous ? 'N' : 'Y'}\n`; // continuous media, or gap/notch sensing
   s += `^PW${bytes * 8}\n^LL${lines.length}\n^LH0,0\n`;
   if (cfg.darkness !== '' && cfg.darkness != null) s += `~SD${String(Math.round(Number(cfg.darkness))).padStart(2, '0')}\n`;
-  s += `^FO0,0^GFA,${total},${total},${bytes},${lines.map(hex).join('')}^FS\n`;
+  for (let y = 0; y < lines.length; y += band) {
+    const part = lines.slice(y, y + band);
+    const total = bytes * part.length;
+    s += `^FO0,${y}^GFA,${total},${total},${bytes},${part.map(hex).join('')}^FS\n`;
+  }
   s += '^PQ1\n^XZ\n';
   return ascii(s);
 }
@@ -159,7 +167,7 @@ export function customMedium(cfg, dpi, headDots) {
 // head, label) and is called again whenever they change.
 //
 // preset: a printer from catalog/printers.rec ({ id, name, brand, status,
-// source, printer: settings it fixes, defaults: label to start from,
+// source, usbVendor, printer: settings it fixes, defaults: label to start from,
 // adjust }), or none for "Other printer", where the user sets everything.
 export function genericPrinter(preset = null) {
   const fixed = preset ? Object.fromEntries(PRINTER_KEYS.map((k) => [k, preset.printer[k]])) : {};
@@ -176,8 +184,10 @@ export function genericPrinter(preset = null) {
     preset,
     defaultAdjust: preset?.adjust,
     transports: ['usb', 'serial'],
-    // Any USB device: many of these printers use a vendor-specific class.
-    usbFilters: [],
+    // A known maker's devices, or any USB printer in case this unit has
+    // another ID. Otherwise any USB device: many of these printers use a
+    // vendor-specific class.
+    usbFilters: preset?.usbVendor ? [{ vendorId: preset.usbVendor }, { classCode: 7 }] : [],
     options: [],
     note: preset
       ? `Language, resolution and head width are set for this printer${preset.source ? ` (${preset.source})` : ''}; set your label size below.`
@@ -203,7 +213,7 @@ export function genericPrinter(preset = null) {
 
 // A catalog/printers.rec record for these settings, for a maintainer to add
 // once a report says they work.
-export function printerRecord(cfg, adjust = {}, source = '(link to this issue)') {
+export function printerRecord(cfg, adjust = {}, { source = '(link to this issue)', usbVendor } = {}) {
   const name = cfg.name || 'Make and model';
   const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'printer';
   const lines = [
@@ -220,6 +230,7 @@ export function printerRecord(cfg, adjust = {}, source = '(link to this issue)')
   if (cfg.language === 'tspl') lines.push(`GapMm: ${cfg.gapMm}`);
   if (adjust.feedMm) lines.push(`FeedMm: ${adjust.feedMm}`);
   if (adjust.acrossMm) lines.push(`AcrossMm: ${adjust.acrossMm}`);
+  if (usbVendor) lines.push(`UsbVendor: ${usbVendor.toString(16).padStart(4, '0')}`);
   lines.push('Status: experimental', `Source: ${source}`);
   return lines.join('\n');
 }

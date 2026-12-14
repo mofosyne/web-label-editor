@@ -7,6 +7,7 @@ const KNOWN_DEVICES = [
   { name: 'DYMO LabelWriter', vendorId: 0x0922 },
   { name: 'Brother PT-P710BT', vendorId: 0x04f9, productId: 0x20af },
   { name: 'Casio', vendorId: 0x07cf },
+  { name: 'Xprinter', vendorId: 0x2d37, releaseUsblp: true },
 ];
 
 export function detectPlatform() {
@@ -21,11 +22,21 @@ export function detectPlatform() {
 
 const hex4 = (n) => n.toString(16).padStart(4, '0');
 
-function udevRules(device) {
-  const devices = device ? [{ vendorId: device.vendorId, productId: device.productId }] : KNOWN_DEVICES;
-  return devices.map((d) => {
+// Takes a vendor's printers back from the kernel's printer driver (usblp)
+// each time it picks one up, so that nobody has to unload it by hand. They
+// then have no /dev/usb/lp*.
+export const releaseRule = (vendorId) => `ACTION=="bind", SUBSYSTEM=="usb", DRIVER=="usblp", ATTRS{idVendor}=="${hex4(vendorId)}", `
+  + `RUN+="/bin/sh -c 'echo %k > /sys/bus/usb/drivers/usblp/unbind'"`;
+const releases = (device) => KNOWN_DEVICES.some((k) => k.releaseUsblp && k.vendorId === device?.vendorId);
+
+export function udevRules(device) {
+  const devices = device
+    ? [{ vendorId: device.vendorId, productId: device.productId, releaseUsblp: releases(device) }]
+    : KNOWN_DEVICES;
+  return devices.flatMap((d) => {
     const product = d.productId != null ? `, ATTRS{idProduct}=="${hex4(d.productId)}"` : '';
-    return `SUBSYSTEM=="usb", ATTRS{idVendor}=="${hex4(d.vendorId)}"${product}, TAG+="uaccess"`;
+    const access = `SUBSYSTEM=="usb", ATTRS{idVendor}=="${hex4(d.vendorId)}"${product}, TAG+="uaccess"`;
+    return d.releaseUsblp ? [access, releaseRule(d.vendorId)] : [access];
   });
 }
 
@@ -59,16 +70,20 @@ const p = (text) => el('p', { textContent: text });
 const GUIDES = {
   linux(ctx) {
     const rules = udevRules(ctx.device);
-    const install = rules.length === 1
-      ? `echo '${rules[0]}' | sudo tee /etc/udev/rules.d/60-label-printer.rules`
-      : `sudo tee /etc/udev/rules.d/60-label-printer.rules <<'EOF'\n${rules.join('\n')}\nEOF`;
+    const install = (lines) => (lines.length === 1
+      ? `echo '${lines[0]}' | sudo tee /etc/udev/rules.d/60-label-printer.rules`
+      : `sudo tee /etc/udev/rules.d/60-label-printer.rules <<'EOF'\n${lines.join('\n')}\nEOF`);
+    const find = ctx.device
+      ? `lsusb -d ${hex4(ctx.device.vendorId)}:${hex4(ctx.device.productId)}`
+      : `lsusb | grep -E "${KNOWN_DEVICES.map((d) => `${hex4(d.vendorId)}:`).join('|')}"`;
     return [
       el('li', { className: 'why' },
         p('Why this is needed: this editor talks to the printer directly over USB from your browser, which runs as you. Apps like glabels print through CUPS instead, whose USB backend runs as a system user, so they never needed this. Linux gives your desktop user access to scanners and cameras by default, but not to printers.'),
         p('CUPS printing keeps working alongside this; only one of the two can use the printer at a time.')),
-      step('1. Allow your user to use the printer', ctx.stage === 'open',
+      step('1. Allow your user to use the printer', ctx.stage === 'open' || (ctx.stage === 'claim' && releases(ctx.device)),
         p('Linux only lets the browser open USB devices your user has permission for. This udev rule grants it to whoever is logged in at the desktop:'),
-        commandBlock(`${install}\nsudo udevadm control --reload-rules && sudo udevadm trigger`),
+        commandBlock(`${install(rules)}\nsudo udevadm control --reload-rules && sudo udevadm trigger`),
+        releases(ctx.device) ? p('The second rule keeps the kernel\'s printer driver (usblp) off this printer, so step 4 is not needed. Programs that print to /dev/usb/lp0 then no longer see it; CUPS with a usb:// address does.') : null,
         p('Fixes: "Failed to execute \'open\' on \'USBDevice\': Access denied". To undo, delete the file: sudo rm /etc/udev/rules.d/60-label-printer.rules')),
       step('2. Browser from a snap or Flatpak? Let it use USB too', ctx.stage === 'open',
         p('Ubuntu installs Chromium as a snap, and snaps and Flatpaks are sandboxed away from USB devices even after the '
@@ -81,7 +96,7 @@ const GUIDES = {
           + 'browser installed from your distribution\'s regular packages or Google\'s own package avoids the sandbox.')),
       step('3. Unplug the printer and plug it back in', false,
         p('The new permission applies when the device is reconnected.')),
-      step('4. Only if it says the interface can\'t be claimed', ctx.stage === 'claim',
+      step('4. Only if it says the interface can\'t be claimed', ctx.stage === 'claim' && !releases(ctx.device),
         p('Something else has the printer. Find the printer in this tree and read its Driver= value: "usblp" is the kernel printer driver (fix below); "usbfs" means a program has it, usually CUPS mid-job or another label tool, so close it or run sudo systemctl stop cups while you print here.'),
         commandBlock('lsusb -t\nlsmod | grep usblp'),
         p('If "sudo modprobe -r usblp" says the module is in use, CUPS has it open: stop CUPS first (sudo systemctl stop cups), unload usblp, then start CUPS again.'),
@@ -93,12 +108,12 @@ const GUIDES = {
         commandBlock('sudo rm /etc/modprobe.d/no-usblp.conf\nsudo modprobe usblp')),
       step('Still "access denied" after the rule and a replug?', false,
         p('Find the printer\'s bus and device numbers, then check whether your user got access to it (replace 001/007 with them):'),
-        commandBlock('lsusb | grep -i -E "dymo|brother"\ngetfacl /dev/bus/usb/001/007'),
+        commandBlock(`${find}\ngetfacl /dev/bus/usb/001/007`),
         p('No "user:yourname:rw-" line: the rule did not apply. Check the ID from lsusb matches the rule, and that you are '
           + 'logged in at the computer itself (uaccess only covers the active local session, not SSH or some remote desktops):'),
         commandBlock('loginctl show-session $XDG_SESSION_ID -p Active -p Seat'),
         p('To rule that out, let any user use the printer instead (replug afterwards):'),
-        commandBlock(`echo '${rules[0].replace('TAG+="uaccess"', 'MODE="0666"')}' | sudo tee /etc/udev/rules.d/60-label-printer.rules`),
+        commandBlock(`${install(rules.map((r) => r.replace('TAG+="uaccess"', 'MODE="0666"')))}\nsudo udevadm control --reload-rules`),
         p('The line is there but the browser is still refused: it is probably a snap or Flatpak (step 2), or needs a full '
           + 'restart.')),
     ];

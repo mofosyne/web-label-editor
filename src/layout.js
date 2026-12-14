@@ -119,7 +119,9 @@ export function jobBitmap(view, geo, model, { feed = 0, across = 0, grow = false
     if (band.w == null) return placeBitmap(view, dx, across - band.y, { grow, height: band.h });
     return blit(blankBitmap(band.w, band.h), view, dx - band.x, across - band.y);
   }
-  if (!model.overprint) return placeBitmap(view, dx, across, { grow });
+  // Turned round, the strip's far end is the job's first line: ending the job
+  // sooner there would undo the move.
+  if (!model.overprint) return placeBitmap(view, dx, across, { grow, trim: !model.config?.rotate });
   const height = Math.max(1, Math.min(model.headDots, geo.rowDots + geo.top - across));
   const dy = height - geo.rowDots - geo.top + across;
   return placeBitmap(view, dx, dy, { grow, height });
@@ -132,10 +134,11 @@ export function jobBitmap(view, geo, model, { feed = 0, across = 0, grow = false
 // |dx| lines sooner, instead of running past the end of a die-cut label into
 // the next one. A positive dx keeps the length (content pushed past the end
 // is lost), or with `grow` (continuous media) adds blank lines at the start.
-export function placeBitmap(bitmap, dx, dy, { grow = false, height = bitmap.height } = {}) {
+// Without `trim` a negative dx keeps the length too, blank at the end.
+export function placeBitmap(bitmap, dx, dy, { grow = false, height = bitmap.height, trim = true } = {}) {
   if (!dx && !dy && height === bitmap.height) return bitmap;
   let width = bitmap.width;
-  if (dx < 0) width = Math.max(1, bitmap.width + dx);
+  if (dx < 0) width = trim ? Math.max(1, bitmap.width + dx) : width;
   else if (grow) width = bitmap.width + dx;
   const data = new Uint8Array(width * height);
   for (let y = 0; y < bitmap.height; y++) {
