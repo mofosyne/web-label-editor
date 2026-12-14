@@ -2269,7 +2269,27 @@ async function checkTapeBeforePrint() {
   return true;
 }
 
+// The print under way, so the Print button can stop it: { cancelled,
+// stopped (a promise), stop() }. Sending checks it between pieces of the job.
+let printJob = null;
+const STOPPED = Symbol('stopped');
+function stopPrint() {
+  if (!printJob || printJob.cancelled) return;
+  printJob.cancelled = true;
+  setPrintLabel('Stopping…');
+  printJob.stop();
+}
+// Writes a job in pieces, so Stop can cut it short between them.
+async function writeJob(bytes) {
+  const PIECE = 16384;
+  for (let off = 0; off < bytes.length; off += PIECE) {
+    if (printJob?.cancelled) throw STOPPED;
+    await transport.write(bytes.subarray(off, off + PIECE));
+  }
+}
+
 async function print() {
+  if (printJob) { stopPrint(); return; }
   // Not connected yet: connect (the browser asks which printer), then print.
   if (!transport) {
     const t = model().transports.find((k) => support[k]);
@@ -2278,8 +2298,11 @@ async function print() {
     if (!transport) return;
   }
   const btn = $('btn-print');
-  btn.disabled = true;
-  setPrintLabel('Printing…');
+  const job = { cancelled: false };
+  job.stopped = new Promise((resolve) => { job.stop = () => resolve(STOPPED); });
+  printJob = job;
+  btn.classList.add('stop');
+  setPrintLabel('Stop printing');
   try {
     const copies = Math.max(1, Math.min(99, parseInt($('copies').value, 10) || 1));
     // With fields, each label of the batch is the design filled in.
@@ -2294,21 +2317,36 @@ async function print() {
       }
     }
     if (!(await checkTapeBeforePrint())) return;
+    if (job.cancelled) throw STOPPED;
     const pages = await sendRows(batch ? batchRows(batch) : rowsFor(copies));
-    const problem = await printerVerdict(pages);
+    const problem = await Promise.race([printerVerdict(pages), job.stopped]);
+    if (problem === STOPPED) throw STOPPED;
     if (problem) { showBanner(problem); return; }
     recordPrint(copies);
     const next = batch ? advanceCounter(batch.length) : '';
+    // Copies goes back to 1 after a print, so the next one isn't a stack by accident.
+    const reset = copies > 1 ? ` Printed ${copies} copies; Copies is back to 1.` : '';
+    if (copies > 1) setCopies(1);
     if (model().status !== 'tested') {
-      showBanner(`Sent to the ${model().name}, which nobody has reported on yet. Did it print correctly?${next}`,
+      showBanner(`Sent to the ${model().name}, which nobody has reported on yet. Did it print correctly?${next}${reset}`,
         { label: 'Report how it went', onClick: () => window.open(reportUrl(), '_blank', 'noopener') });
     } else {
-      showBanner([...(loaded?.warnings ?? []), next.trim()].filter(Boolean).join('; '));
+      showBanner([...(loaded?.warnings ?? []), next.trim(), reset.trim()].filter(Boolean).join('; '));
     }
   } catch (err) {
-    if (err.usbProblem) showUsbProblem(err);
+    if (err === STOPPED) {
+      // Brother printers drop the job on their cancel command; others just
+      // get nothing more. A label already in the printer's memory may still come out.
+      if (model().cancelCommand && transport && !transport.server) {
+        try { await transport.write(model().cancelCommand()); } catch { /* the printer may be busy */ }
+      }
+      showBanner('Printing stopped. A label the printer had already received may still come out; '
+        + 'if it keeps printing, switch the printer off and on.');
+    } else if (err.usbProblem) showUsbProblem(err);
     else showBanner(`Print failed: ${err.message}`);
   } finally {
+    printJob = null;
+    btn.classList.remove('stop');
     await transport?.release();
     setPrintLabel(printText());
     btn.disabled = !transport;
@@ -2393,9 +2431,21 @@ function setPrintLabel(text) {
 }
 
 // How many labels Print makes, on its button.
+// Copies above 1 shows on the Print button and marks the Copies box, so a
+// stack of labels is never a surprise.
+function setCopies(n) {
+  $('copies').value = String(n);
+  syncCopies();
+}
+function syncCopies() {
+  const many = (parseInt($('copies').value, 10) || 1) > 1;
+  $('copies').closest('.copies').classList.toggle('many', many);
+  if (!printJob) setPrintLabel(printText());
+}
+
 function printText() {
-  if (!hasFields(design)) return 'Print';
   const copies = Math.max(1, Math.min(99, parseInt($('copies').value, 10) || 1));
+  if (!hasFields(design)) return copies > 1 ? `Print ${copies} copies` : 'Print';
   const n = labelRuns(design, copies).length;
   return n > 1 ? `Print ${n} labels` : 'Print';
 }
@@ -2582,7 +2632,7 @@ function updateDataBar() {
   const runs = show ? labelRuns(design, 1) : [];
   const key = JSON.stringify([show, design.data?.name, design.data?.columns, design.data?.rows.length, design.data?.skip, previewAt,
     [...usedFields(design)], runs.length]);
-  setPrintLabel($('btn-print').textContent === 'Printing…' ? 'Printing…' : printText());
+  if (!printJob) setPrintLabel(printText());
   if (key === dataBarKey) return;
   dataBarKey = key;
   bar.hidden = !show;
@@ -2829,7 +2879,7 @@ async function sendRows(rows, med = medium()) {
   opts.highRes = stretch > 1;
   // A print server with its own driver takes each label as a bitmap.
   if (transport.accepts === 'pbm') {
-    for (const row of rows) await transport.write(encodePbm(jobBitmap(row.bitmap, row.geo, model(), shift)));
+    for (const row of rows) await writeJob(encodePbm(jobBitmap(row.bitmap, row.geo, model(), shift)));
     return 0; // a print server reports nothing back (yet)
   }
   // Printers that answer every block (Casio) run each job as a conversation.
@@ -2840,13 +2890,13 @@ async function sendRows(rows, med = medium()) {
   // Printers that take several pages per job get all the copies at once.
   if (model().encodePages) {
     const bitmaps = new Map(rows.map((row) => [row, jobBitmap(row.bitmap, row.geo, model(), shift)]));
-    await transport.write(model().encodePages(rows.map((row) => bitmaps.get(row)), med, opts));
+    await writeJob(model().encodePages(rows.map((row) => bitmaps.get(row)), med, opts));
     return rows.length;
   }
   const jobs = new Map(); // identical rows share one encoded job
   for (const row of rows) {
     if (!jobs.has(row)) jobs.set(row, model().encode(jobBitmap(row.bitmap, row.geo, model(), shift), med, opts));
-    await transport.write(jobs.get(row));
+    await writeJob(jobs.get(row));
   }
   return rows.length;
 }
@@ -2856,7 +2906,6 @@ async function sendRows(rows, med = medium()) {
 // printer said nothing.
 async function printerVerdict(pages) {
   if (!pages || transport?.server || !model().awaitPrinted) return '';
-  setPrintLabel('Printing…');
   // Generous: a long strip of tape over Bluetooth takes a while.
   const result = await model().awaitPrinted(transport, pages, 15000 + pages * 8000);
   if (!result.errors.length) return '';
@@ -4792,7 +4841,7 @@ function wire() {
     if (e.target.files[0]) loadDataFile(e.target.files[0]);
     e.target.value = '';
   };
-  $('copies').addEventListener('input', () => { dataBarKey = ''; refresh(); });
+  $('copies').addEventListener('input', () => { dataBarKey = ''; refresh(); syncCopies(); });
   const shapeMenu = $('shape-menu');
   shapeMenu.addEventListener('click', (e) => {
     const b = e.target.closest('[data-shape]');

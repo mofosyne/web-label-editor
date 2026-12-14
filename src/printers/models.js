@@ -145,6 +145,8 @@ function pTouch({ name, status, devices, productId, maxTapeMm = 24, quirks = {},
     awaitPrinted(transport, pages, timeoutMs) {
       return awaitBrotherJob(transport, parseStatus, pages, timeoutMs);
     },
+    // Invalidate, then ESC @, which also cancels printing (Brother's raster reference).
+    cancelCommand: initCommand,
   };
 }
 
@@ -200,6 +202,12 @@ function brotherQL(name, { editorLite = false, status = 'experimental' } = {}) {
     },
     awaitPrinted(transport, pages, timeoutMs) {
       return awaitBrotherJob(transport, parseQLStatus, pages, timeoutMs);
+    },
+    // Invalidate, then ESC @, which also cancels printing (Brother's raster reference).
+    cancelCommand() {
+      const b = new Uint8Array(params.invalidateBytes + 2);
+      b.set([0x1b, 0x40], params.invalidateBytes);
+      return b;
     },
   };
 }
