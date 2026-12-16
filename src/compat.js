@@ -17,15 +17,25 @@ export const UNIMPLEMENTED = [
   { brand: 'Brother P-touch', name: 'Brother PT-P300BT', protocol: 'Brother PT-P300BT (BLE)', why: 'Bluetooth Low Energy only.' },
 ];
 
-// Printers deliberately left out.
-export const NOT_PLANNED = [
-  { name: 'DYMO LabelWriter 550 / 550 Turbo / 5XL', why: 'Only print on DYMO labels with an authentication chip.' },
+// Printers that only print on their maker's labels: they read a chip in
+// each roll or cartridge and refuse anything without one. Listed in the
+// table (⛔) so they are seen before buying; not supported.
+export const LOCKED = [
+  { brand: 'DYMO', name: 'DYMO LabelWriter 550 / 550 Turbo / 5XL', why: 'DYMO labels only (chip in each roll). The 450 and earlier take any compatible labels.' },
 ];
+// The hover on ⛔, and the note under the table.
+export const LOCKED_NOTE = 'Locked labels: the printer reads a chip in each label roll and won\'t print on labels without one, '
+  + 'so only the maker\'s own labels work. Not supported here.';
+// Others with chipped supplies, not otherwise in the table.
+export const LOCKED_ELSEWHERE = 'Also chip-locked, for anyone choosing a printer: Brady BMP21 family and M210 / M211 '
+  + '(cartridges carry a "smart cell" chip; Brady says non-Brady cartridges give an "Insert labels" error), and NIIMBOT '
+  + '(rolls carry an RFID chip; some models are reported to refuse rolls without one).';
 
 export const STATUS_LABEL = {
   tested: '✅ Tested',
   experimental: '🧪 Experimental',
   unimplemented: '⬜ Unimplemented',
+  locked: '⛔ Locked labels',
 };
 
 // The status as shown: "✅ Tested", and when the device records `testedBy`
@@ -40,6 +50,8 @@ export function claimText(r, markdown = false) {
 }
 
 export function statusText(r, markdown = false) {
+  // GitHub shows a link's title on hover.
+  if (r.status === 'locked' && markdown) return `[${STATUS_LABEL.locked}](#printers "${LOCKED_NOTE.replace(/"/g, '&quot;')}")`;
   const claim = claimText(r, markdown);
   return claim ? `${STATUS_LABEL[r.status]} (${claim})` : STATUS_LABEL[r.status];
 }
@@ -91,6 +103,9 @@ export function compatRows(models) {
     for (const u of UNIMPLEMENTED.filter((x) => x.brand === brand)) {
       rows.push({ brand, name: u.name, status: 'unimplemented', protocol: u.protocol ?? '', connection: '', media: u.why });
     }
+    for (const u of LOCKED.filter((x) => x.brand === brand)) {
+      rows.push({ brand, name: u.name, status: 'locked', protocol: '', connection: '', media: u.why });
+    }
   }
   return rows;
 }
@@ -101,7 +116,6 @@ export function compatMarkdown(models) {
     '|---|---|---|---|---|---|',
     ...compatRows(models).map((r) => `| ${r.name} | ${statusText(r, true)} | ${r.protocol} | ${r.connection} | ${r.media} | ${creditText(r, true)} |`),
   ];
-  const notPlanned = NOT_PLANNED.map((n) => `- **${n.name}**: not planned. ${n.why}`);
   return [
     ...lines,
     '',
@@ -112,7 +126,8 @@ export function compatMarkdown(models) {
     '✅ **Tested**: printed on real hardware (where a name is given, that is who claims it, in the issue or pull request linked; we have not repeated the test). 🧪 **Experimental**: uses a protocol path checked against a',
     'reference implementation, but nobody has printed on that model with this app yet.',
     '⬜ **Unimplemented**: not supported yet.',
+    `⛔ **${LOCKED_NOTE.replace(/^Locked labels: t/, 'Locked labels**: t')}`,
     '',
-    ...notPlanned,
+    LOCKED_ELSEWHERE,
   ].join('\n');
 }

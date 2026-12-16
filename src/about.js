@@ -2,7 +2,7 @@
 // Welcome / help pages shown in a dialog: what this is, how to start, the
 // printer compatibility table (generated from the models, like the README)
 // and tips. Shown once on the first visit and from the Help button.
-import { compatRows, NOT_PLANNED, STATUS_LABEL, claimText, creditText } from './compat.js';
+import { compatRows, LOCKED_NOTE, LOCKED_ELSEWHERE, STATUS_LABEL, claimText, creditText } from './compat.js';
 import { REPO_URL, printerReportUrl, labelRequestUrl } from './report.js';
 import { OTHER_TOOLS, OTHER_TOOLS_INTRO, AIMS, LOOK_ELSEWHERE, AI_TAG, AI_NOTE } from './others.js';
 import { CREDITS, CREDITS_INTRO } from './credits.js';
@@ -109,7 +109,9 @@ function printers(models) {
     el('thead', {}, el('tr', {}, ...heads.map((h) => el('th', { textContent: h })))),
     el('tbody', {}, ...rows.map((r) => el('tr', { className: r.status },
       cell(heads[0], r.name, sub(creditText(r) && `Added by ${creditText(r)}`)),
-      cell(heads[1], STATUS_LABEL[r.status], sub(claimText(r))),
+      r.status === 'locked'
+        ? cell(heads[1], el('span', { className: 'locked-status', title: LOCKED_NOTE, tabIndex: 0, textContent: STATUS_LABEL.locked }))
+        : cell(heads[1], STATUS_LABEL[r.status], sub(claimText(r))),
       cell(heads[2], r.protocol),
       cell(heads[3], r.connection),
       cell(heads[4], r.media),
@@ -120,8 +122,9 @@ function printers(models) {
       + 'reports are how printers move from 🧪 to ✅. ', b('Missing a label or tape size?'), ' ',
     link(labelRequestUrl({ printer: '' }), 'Request it'), '.'),
     p(b('✅ Tested'), ': printed on real hardware. ', b('🧪 Experimental'), ': the protocol is checked against a reference '
-      + 'implementation, but nobody has printed on that model with this app yet. ', b('⬜ Unimplemented'), ': not supported yet.'),
-    ...NOT_PLANNED.map((n) => p(b(n.name), `: not planned. ${n.why}`)),
+      + 'implementation, but nobody has printed on that model with this app yet. ', b('⬜ Unimplemented'), ': not supported yet. ',
+    b('⛔ Locked labels'), LOCKED_NOTE.replace(/^Locked labels/, '')),
+    p(LOCKED_ELSEWHERE),
   ];
 }
 

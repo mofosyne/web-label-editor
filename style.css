@@ -423,6 +423,8 @@ table.compat th, table.compat td { text-align: left; padding: 5px 8px; border-bo
 table.compat th { color: var(--muted); font-weight: 600; }
 table.compat tr.tested td:first-child { font-weight: 600; }
 table.compat tr.unimplemented td { color: var(--muted); }
+table.compat tr.locked td { color: var(--muted); }
+table.compat .locked-status { cursor: help; text-decoration: underline dotted; }
 table.compat .credit { color: var(--muted); font-size: 11.5px; font-weight: 400; margin-top: 2px; }
 /* Narrow windows: each printer is a small card instead of a table that scrolls sideways. */
 @media (max-width: 640px) {

@@ -123,6 +123,7 @@ right, copy it; don't make users discover the same problems again.
 | DYMO LabelWriter 4XL | 🧪 Experimental | DYMO LabelWriter raster | USB | LabelWriter labels, up to 104 mm |  |
 | DYMO LabelWriter SE450 | 🧪 Experimental | DYMO LabelWriter raster (SE450 subset) | USB | LabelWriter labels, up to 62 mm |  |
 | DYMO LabelManager PnP / 280 / 420P / 500TS (D1 tape label makers) | ⬜ Unimplemented | DYMO LabelManager |  | DYMO's tape label makers, like P-touch. Different protocol, and some first appear as a USB drive; Labelle supports them. |  |
+| DYMO LabelWriter 550 / 550 Turbo / 5XL | [⛔ Locked labels](#printers "Locked labels: the printer reads a chip in each label roll and won't print on labels without one, so only the maker's own labels work. Not supported here.") |  |  | DYMO labels only (chip in each roll). The 450 and earlier take any compatible labels. |  |
 | Brother PT-P710BT (USB) | ✅ Tested (claimed by mofosyne) | Brother P-touch raster | USB | TZe tape, up to 24 mm |  |
 | Brother PT-P710BT (Bluetooth) | 🧪 Experimental | Brother P-touch raster | Bluetooth | TZe tape, up to 24 mm |  |
 | Brother PT-P700 | 🧪 Experimental | Brother P-touch raster | USB | TZe tape, up to 24 mm |  |
@@ -176,8 +177,9 @@ The app links to these forms pre-filled with your printer, label, OS and browser
 ✅ **Tested**: printed on real hardware (where a name is given, that is who claims it, in the issue or pull request linked; we have not repeated the test). 🧪 **Experimental**: uses a protocol path checked against a
 reference implementation, but nobody has printed on that model with this app yet.
 ⬜ **Unimplemented**: not supported yet.
+⛔ **Locked labels**: the printer reads a chip in each label roll and won't print on labels without one, so only the maker's own labels work. Not supported here.
 
-- **DYMO LabelWriter 550 / 550 Turbo / 5XL**: not planned. Only print on DYMO labels with an authentication chip.
+Also chip-locked, for anyone choosing a printer: Brady BMP21 family and M210 / M211 (cartridges carry a "smart cell" chip; Brady says non-Brady cartridges give an "Insert labels" error), and NIIMBOT (rolls carry an RFID chip; some models are reported to refuse rolls without one).
 <!-- compat:end -->
 
 Brand-specific notes (what a printer cannot do, its quirks): [Casio](docs/printers/casio.md).
