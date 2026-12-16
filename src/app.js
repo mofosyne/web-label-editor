@@ -3,7 +3,8 @@ import { MODELS, mediumMargins } from './printers/models.js';
 import { LANGUAGES, LANGUAGE_NAMES, printerRecord, encodePbm } from './printers/generic.js';
 import { ALL_ICONS, ICON_GROUPS, SYMBOLS } from './icons.js';
 import { UI_ICONS } from './lucide.js';
-import { renderDesign, thresholdedImage, imageGeometry, bitmapToCanvas, itemError, quarterTurns, userMarginsMm } from './render.js';
+import { renderDesign, thresholdedImage, imageGeometry, bitmapToCanvas, itemError, quarterTurns, userMarginsMm, encodeItem, codeName, isDataMatrix } from './render.js';
+import { encodeDataMatrix, dmSizesFor, DM_SIZES } from './codes/datamatrix.js';
 import {
   parseData, usedFields, hasFields, usesData, chosenRows, fieldValues, fillItems, labelRuns, counterText, COUNTER,
   fieldTag, toTsv, EXAMPLES, DATA_FORMATS, formatData, dataFormat, withHeader, withoutHeader, looksHeaderless,
@@ -605,7 +606,13 @@ function fitItems() {
       // A QR code's size is an upper bound (it draws the largest whole dots
       // per module that fit) and a symbol's is exact, so they take the room
       // as their size; an image scales by its width.
-      const target = Math.min(room, alongRoom);
+      // A rectangular Data Matrix: size is its longer side, so the room
+      // across and along is shared out by its shape.
+      const code = it.type === 'qr' ? encodeItem(it).code : null;
+      const long = code ? Math.max(code.rows, code.cols) : 1;
+      const acrossPart = code ? (up ? code.cols : code.rows) / long : 1;
+      const alongPart = code ? (up ? code.rows : code.cols) / long : 1;
+      const target = Math.min(room / acrossPart, alongRoom / alongPart);
       const f = it.type === 'image' ? Math.min(room / across, alongRoom / along) : target / it.size;
       if (it.type === 'image' ? Math.abs(f - 1) > 0.003 : Math.abs(it.size - target) > 0.05) {
         if (it.type === 'image') it.w = +(it.w * f).toFixed(2); else it.size = +target.toFixed(2);
@@ -902,12 +909,13 @@ function draw() {
   // Name what is cut off, so it can be found and moved.
   const cutOff = last.inks.map((b, i) => (b && outside(b, hard) ? design.items[i] : null)).filter(Boolean);
   const kinds = { text: 'text', qr: 'QR code', barcode: 'barcode', image: 'image', box: 'box' };
+  const kindOf = (it) => (it.type === 'qr' ? codeName(it) : kinds[it.type]);
   const short = (it) => {
     const s = it.type === 'text' ? it.text.split('\n')[0] : it.type === 'qr' || it.type === 'barcode' ? it.data : '';
     return s ? ` "${s.length > 24 ? `${s.slice(0, 23)}…` : s}"` : '';
   };
   const cutNote = cutOff.length
-    ? `  ·  ⚠ The ${kinds[cutOff[0].type]}${short(cutOff[0])}${cutOff.length > 1 ? ` and ${cutOff.length - 1} more` : ''} `
+    ? `  ·  ⚠ The ${kindOf(cutOff[0])}${short(cutOff[0])}${cutOff.length > 1 ? ` and ${cutOff.length - 1} more` : ''} `
       + `${cutOff.length > 1 ? 'go' : 'goes'} past where the printer can print and will be cut off`
     : '';
   // On a round label, a corner of an item outside the safe circle.
@@ -2311,7 +2319,7 @@ async function print() {
       const broken = d.items.find((it) => itemError(it));
       if (broken) {
         const which = batch && batch.length > 1 ? ` label ${n + 1}` : '';
-        const what = broken.data ? ` (${broken.type === 'qr' ? 'QR code' : 'barcode'} "${broken.data}")` : '';
+        const what = broken.data ? ` (${codeName(broken)} "${broken.data}")` : '';
         showBanner(`Can't print${which}: ${itemError(broken)}${what}.`);
         return;
       }
@@ -3407,6 +3415,19 @@ function addQr() {
   addItem({ type: 'qr', data: 'https://example.com', ecc: 'M', size, ...placeNew(size) });
 }
 
+// A Data Matrix, rectangular (standard sizes, which every reader knows) and
+// as high as a QR code would be, so on tape it runs along the label.
+function addDataMatrix() {
+  const data = 'ABC-12345';
+  const code = encodeDataMatrix(data, { shape: 'rect' });
+  const high = round1(Math.min(12, usableMm() * 0.9));
+  const long = round1(high * (code.cols / code.rows));
+  // Down a portrait page its long side goes across, as wide as the page allows.
+  const size = growsDown() ? round1(Math.min(25, usableMm() * 0.9)) : long;
+  const h = round1((size * code.rows) / code.cols);
+  addItem({ type: 'qr', format: 'datamatrix', dmShape: 'rect', dmSize: 'auto', data, size, ...placeNew(h, size) });
+}
+
 function addBarcode() {
   const textSize = Math.min(3, round1(usableMm() * 0.22));
   const height = Math.max(3, round1(Math.min(15, usableMm() - textSize - 1.2)));
@@ -3569,7 +3590,7 @@ function buildProps() {
     li.className = item.id === selectedId ? 'selected' : '';
     const kind = document.createElement('span');
     kind.className = 'kind';
-    kind.textContent = item.type;
+    kind.textContent = isDataMatrix(item) ? 'datamatrix' : item.type;
     const where = mode() === 'separate' && laneCount() > 1 ? `L${laneOf(item) + 1} ` : '';
     const text = document.createElement('span');
     text.className = 'row-text';
@@ -3610,7 +3631,7 @@ function buildProps() {
   if (!item) return;
 
   const h2 = document.createElement('h2');
-  h2.textContent = `${item.type} properties`;
+  h2.textContent = `${item.type === 'qr' ? codeName(item) : item.type} properties`;
   panel.append(h2);
 
   const fontField = (it) => {
@@ -3703,12 +3724,48 @@ function buildProps() {
       turnButton(item),
     );
   } else if (item.type === 'qr') {
+    // A select whose change shows other fields: the panel is rebuilt.
+    const choose = (label, value, choices, onPick) => {
+      const select = document.createElement('select');
+      choices.forEach(([v, t]) => select.add(new Option(t, v, false, v === value)));
+      // The code keeps its height across the tape (its width on a portrait
+      // page), so a long thin code doesn't turn into a big square one.
+      select.onchange = () => {
+        const b = last?.bounds[design.items.indexOf(item)];
+        const dots = b && Math.round(portrait() ? b.w : b.h);
+        onPick(select.value);
+        const code = encodeItem(item).code;
+        // Half a dot over, so the whole dots per module round as they should.
+        if (dots && code) item.size = Math.ceil((((dots + 0.5) / last.dpmm) * Math.max(code.rows, code.cols)) / (portrait() ? code.cols : code.rows) * 100) / 100;
+        refresh({ props: true });
+      };
+      const l = document.createElement('label');
+      l.append(label, select);
+      return l;
+    };
+    const dm = isDataMatrix(item);
+    const shape = item.dmShape ?? 'rect';
     panel.append(
+      choose('Kind', dm ? 'datamatrix' : 'qr', [['qr', 'QR code'], ['datamatrix', 'Data Matrix']], (v) => {
+        if (v === 'datamatrix') Object.assign(item, { format: 'datamatrix', dmShape: item.dmShape ?? 'rect', dmSize: item.dmSize ?? 'auto' });
+        else { delete item.format; item.ecc ??= 'M'; }
+      }),
       withPicker(field('Content (text or URL)', 'data', { type: 'textarea' }), 'data'),
-      pair(
+      ...(dm ? [
+        pair(
+          choose('Shape', shape, [['square', 'Square'], ['rect', 'Rectangle'], ['dmre', 'Long rectangle (DMRE)']], (v) => {
+            item.dmShape = v;
+            item.dmSize = 'auto';
+          }),
+          choose('Modules', item.dmSize ?? 'auto', [['auto', 'Auto (smallest)'],
+            ...dmSizesFor(shape).map((z) => [`${z.rows}x${z.cols}`, `${z.rows} × ${z.cols}${z.dmre ? ' (DMRE)' : ''}`])],
+          (v) => { item.dmSize = v; }),
+        ),
+        num('Size (mm, longer side)', 'size', 0.5, 1),
+      ] : [pair(
         num('Size (mm)', 'size', 0.5, 1),
         field('Error correction', 'ecc', { type: 'select', choices: [['L', 'L (7%)'], ['M', 'M (15%)'], ['Q', 'Q (25%)'], ['H', 'H (30%)']] }),
-      ),
+      )]),
       codeInfo(),
     );
   } else if (item.type === 'barcode') {
@@ -4103,7 +4160,19 @@ function updateCodeInfo() {
     return;
   }
   const dpmm = model().dpi / 25.4;
-  if (item.type === 'qr') {
+  if (isDataMatrix(item)) {
+    const i = design.items.indexOf(item);
+    const b = last?.bounds[i];
+    const code = encodeItem(viewDesign().items[i] ?? item).code;
+    if (!b || !code) { p.textContent = ''; return; }
+    const m = b.w / code.cols / dpmm;
+    const dots = Math.round(b.w / code.cols);
+    p.textContent = `${code.rows} × ${code.cols} modules, ${(b.w / dpmm).toFixed(1)} × ${(b.h / dpmm).toFixed(1)} mm `
+      + `(${m.toFixed(2)} mm, ${dots} dot${dots > 1 ? 's' : ''} each). Leave a module or more clear around it.`
+      + (m < 0.25 ? ' Modules this small may not scan: make it bigger, or pick fewer modules.' : '')
+      + (DM_SIZES.find((z) => z.rows === code.rows && z.cols === code.cols)?.dmre
+        ? ' DMRE sizes are newer and some readers can\'t read them: test-scan one before printing many.' : '');
+  } else if (item.type === 'qr') {
     const i = design.items.indexOf(item);
     const b = last?.bounds[i];
     p.textContent = b ? `Prints ${(b.w / dpmm).toFixed(1)} mm square. Leave a few mm clear around it for scanning.` : '';
@@ -4854,6 +4923,7 @@ function wire() {
   $('add-flag').onclick = () => openFlagDialog();
   $('add-qr').onclick = addQr;
   $('add-barcode').onclick = addBarcode;
+  $('add-datamatrix').onclick = addDataMatrix;
   // Zooming the editor leaves the actual-size panel open; when the editor
   // itself was at real size, zooming leaves real size.
   const zoomBy = (f) => {

@@ -5,6 +5,7 @@
 
 import { ALL_ICONS } from './icons.js';
 import { encodeQr } from './codes/qr.js';
+import { encodeDataMatrix } from './codes/datamatrix.js';
 import { SYMBOLOGIES } from './codes/barcode.js';
 import { pageToStrip } from './layout.js';
 import { cssFamily } from './fonts.js';
@@ -12,17 +13,33 @@ import { cssFamily } from './fonts.js';
 const imageCache = new Map();
 const codeCache = new Map();
 
-// Encodes a QR or barcode item, caching by content. Returns { code } or { error }.
+// What a code item is called: 'QR code', 'Data Matrix' or 'barcode'. A
+// Data Matrix is a 2D code item (type 'qr') with format 'datamatrix'.
+export const isDataMatrix = (item) => item?.type === 'qr' && item.format === 'datamatrix';
+export function codeName(item) {
+  return isDataMatrix(item) ? 'Data Matrix' : item?.type === 'qr' ? 'QR code' : 'barcode';
+}
+
+// Encodes a 2D code or barcode item, caching by content. Returns { code }
+// or { error }. A 2D code is { rows, cols, modules }.
 export function encodeItem(item) {
-  const key = item.type === 'qr'
-    ? `qr|${item.ecc}|${item.data}`
-    : `bc|${item.symbology}|${item.data}`;
+  const key = isDataMatrix(item)
+    ? `dm|${item.dmShape}|${item.dmSize}|${item.data}`
+    : item.type === 'qr'
+      ? `qr|${item.ecc}|${item.data}`
+      : `bc|${item.symbology}|${item.data}`;
   if (!codeCache.has(key)) {
     try {
-      if (!String(item.data ?? '').trim()) throw new Error(`The ${item.type === 'qr' ? 'QR code' : 'barcode'} is empty`);
-      const code = item.type === 'qr'
-        ? encodeQr(item.data ?? '', item.ecc ?? 'M')
-        : SYMBOLOGIES[item.symbology].encode(item.data ?? '');
+      if (!String(item.data ?? '').trim()) throw new Error(`The ${codeName(item)} is empty`);
+      let code;
+      if (isDataMatrix(item)) {
+        code = encodeDataMatrix(item.data, { shape: item.dmShape ?? 'rect', size: item.dmSize ?? 'auto' });
+      } else if (item.type === 'qr') {
+        code = encodeQr(item.data ?? '', item.ecc ?? 'M');
+        code = { ...code, rows: code.size, cols: code.size };
+      } else {
+        code = SYMBOLOGIES[item.symbology].encode(item.data ?? '');
+      }
       codeCache.set(key, { code });
     } catch (err) {
       codeCache.set(key, { error: err.message });
@@ -49,8 +66,9 @@ function codeLayout(ctx, item, dpmm, sx = 1) {
   const y = Math.round(item.y * dpmm);
   if (error) return { x, y, w: Math.round(5 * dpmm), h: Math.round(5 * dpmm), error };
   if (item.type === 'qr') {
-    const m = Math.max(1, Math.floor((item.size * dpmm) / code.size));
-    return { x, y, w: code.size * m, h: code.size * m, m, code };
+    // size is the longer side: a rectangular Data Matrix is as long as that.
+    const m = Math.max(1, Math.floor((item.size * dpmm) / Math.max(code.rows, code.cols)));
+    return { x, y, w: code.cols * m, h: code.rows * m, m, code };
   }
   const m = Math.max(1, Math.round(item.module * dpmm * bars)) / bars;
   const barH = Math.max(1, Math.round(item.height * dpmm));

@@ -247,7 +247,8 @@ The app has its own welcome page and **Help** with the same information.
   choose *Load system fonts…* in the font list and allow access; only the font
   names are read, and a saved label keeps just the name; fonts such as
   *Rockwell Condensed* are listed on their own, as in Word), fixed size or fitted to a
-  box, turned 90°, 180° or 270° for cable flags and vertical text), QR codes, barcodes (Code 128, EAN-13, UPC-A), images (threshold or
+  box, turned 90°, 180° or 270° for cable flags and vertical text), QR codes, Data Matrix codes (square, rectangular,
+  and the long DMRE rectangles that suit narrow tape), barcodes (Code 128, EAN-13, UPC-A), images (threshold or
   dithering), shapes (rectangle, rounded rectangle, circle or ellipse,
   line) and symbols (*Symbol*: safety and hazard signs, handling marks,
   recycling and trash, electrical including earth and class II, IT, tools,
@@ -307,8 +308,14 @@ The app has its own welcome page and **Help** with the same information.
   printing. On tape and continuous rolls the label grows downwards with the
   content; on a 2-up row the labels stand side by side, label 1 on the
   left.
-- **QR codes and barcodes** are drawn on whole printer dots, so edges stay
+- **QR codes, Data Matrix codes and barcodes** are drawn on whole printer dots, so edges stay
   sharp and they scan. Leave a few mm of blank space around QR codes.
+- **Data Matrix** (toolbar *Data Matrix*) starts rectangular, so it runs
+  along tape instead of standing up in it. *Shape* picks square,
+  rectangle or long rectangle (DMRE, ISO/IEC 21471: as low as 8 modules,
+  up to 144 long); *Modules* picks a size, or *Auto* for the smallest that
+  fits. DMRE is newer than the other sizes and some readers don't know it,
+  so test-scan one first.
 - **300 × 600 dpi print quality** on the DYMO LabelWriter 400/450 family and
   the Brother QL models that have it: twice the raster lines along the feed.
   Barcode bars (measured along the feed on a landscape label) are then sized
@@ -697,6 +704,10 @@ Files:
   levels L/M/Q/H), Code 128, EAN-13 and UPC-A encoders, verified by decoding
   every QR version and level at full capacity, and the linear codes, with
   the zxing-cpp reader.
+- `src/codes/datamatrix.js`: Data Matrix (ECC 200, all 30 square and
+  rectangular sizes and the 18 DMRE ones; ASCII, C40, Text and Base 256),
+  checked module for module against BWIPP at every size and by decoding
+  the non-DMRE sizes with ZXing.
 - `src/undo.js`, `src/library.js`: undo history; saved labels and print
   history.
 - `src/about.js`, `src/help.js`, `src/others.js`, `src/report.js`: the
