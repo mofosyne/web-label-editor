@@ -316,6 +316,11 @@ The app has its own welcome page and **Help** with the same information.
   up to 144 long); *Modules* picks a size, or *Auto* for the smallest that
   fits. DMRE is newer than the other sizes and some readers don't know it,
   so test-scan one first.
+- **Turning codes**: QR codes, Data Matrix codes and barcodes turn a quarter
+  at a time (*Rotate*, *Turn a quarter*, or the turn button in the item
+  list), staying on whole dots. On a portrait page (vertical tape) a new
+  Data Matrix, and a barcode too long to go across, start turned to run
+  down the tape.
 - **300 × 600 dpi print quality** on the DYMO LabelWriter 400/450 family and
   the Brother QL models that have it: twice the raster lines along the feed.
   Barcode bars (measured along the feed on a landscape label) are then sized

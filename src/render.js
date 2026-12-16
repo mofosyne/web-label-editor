@@ -59,7 +59,16 @@ export function itemError(item) {
 // sx: dots per page x unit when page x is printed at a finer resolution
 // than y (2 for 300 x 600 dpi along a landscape label): barcode bars, which
 // are measured along x, are then sized in those finer dots.
+//
+// w and h are the code as drawn, unturned; a code turned a quarter
+// (item.rotate) takes up bw x bh on the label, its top-left at x, y.
 function codeLayout(ctx, item, dpmm, sx = 1) {
+  const q = quarterTurns(item);
+  const l = codeLayoutUnturned(ctx, item, dpmm, q % 2 ? 1 : sx);
+  return { ...l, q, bw: q % 2 ? l.h : l.w, bh: q % 2 ? l.w : l.h };
+}
+
+function codeLayoutUnturned(ctx, item, dpmm, sx) {
   const { code, error } = encodeItem(item);
   const bars = item.type === 'barcode' ? sx : 1;
   const x = Math.round(item.x * dpmm * bars) / bars;
@@ -262,7 +271,7 @@ export function itemBounds(ctx, item, dpmm) {
   }
   if (item.type === 'qr' || item.type === 'barcode') {
     const l = codeLayout(ctx, item, dpmm);
-    return { x: l.x, y: l.y, w: l.w, h: l.h };
+    return { x: l.x, y: l.y, w: l.bw, h: l.bh };
   }
   return { x, y, w: 0, h: 0 };
 }
@@ -444,24 +453,30 @@ function drawImage(ctx, item, dpmm, onLoad) {
 function drawCode(ctx, item, dpmm, sx = 1) {
   const l = codeLayout(ctx, item, dpmm, sx);
   if (l.error) return;
+  ctx.save();
+  // Drawn unturned at (0, 0), turned clockwise about the label so its
+  // turned box lands at l.x, l.y; whole-dot offsets keep modules crisp.
+  ctx.translate(l.x + (l.q === 1 || l.q === 2 ? l.bw : 0), l.y + (l.q >= 2 ? l.bh : 0));
+  ctx.rotate((l.q * Math.PI) / 2);
   ctx.fillStyle = '#000';
   if (item.type === 'qr') {
     l.code.modules.forEach((row, my) => row.forEach((dark, mx) => {
-      if (dark) ctx.fillRect(l.x + mx * l.m, l.y + my * l.m, l.m, l.m);
+      if (dark) ctx.fillRect(mx * l.m, my * l.m, l.m, l.m);
     }));
-    return;
+  } else {
+    const left = l.code.quietLeft * l.m;
+    l.code.modules.forEach((bar, i) => {
+      if (bar) ctx.fillRect(left + i * l.m, 0, l.m, l.barH);
+    });
+    if (item.showText) {
+      ctx.font = `bold ${l.textPx}px ${item.font ? cssFamily(item.font) : 'monospace'}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      ctx.fillText(l.code.text, l.w / 2, l.barH + l.gap);
+      ctx.textAlign = 'start';
+    }
   }
-  const left = l.x + l.code.quietLeft * l.m;
-  l.code.modules.forEach((bar, i) => {
-    if (bar) ctx.fillRect(left + i * l.m, l.y, l.m, l.barH);
-  });
-  if (item.showText) {
-    ctx.font = `bold ${l.textPx}px ${item.font ? cssFamily(item.font) : 'monospace'}`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'top';
-    ctx.fillText(l.code.text, l.x + l.w / 2, l.y + l.barH + l.gap);
-    ctx.textAlign = 'start';
-  }
+  ctx.restore();
 }
 
 // An icon, drawn from its 24-unit path at item.size mm square: brand icons

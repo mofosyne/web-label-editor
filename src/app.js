@@ -107,12 +107,29 @@ function uid() {
 }
 
 
+// Whether the page opened on a new design (see fitStarter).
+let startedNew = false;
 function loadDesign() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) return JSON.parse(raw);
   } catch { /* storage unavailable */ }
+  startedNew = true;
   return newDesign();
+}
+
+// A new design's text box is sized for a DYMO address label; on a smaller
+// label or narrower tape (the last printer used can be any) it is cut down
+// to the printable area, so the text fits instead of running off.
+function fitStarter() {
+  const it = design.items[0];
+  if (design.items.length !== 1 || !it?.fit) return;
+  const mg = itemMargins();
+  const page = pageSize();
+  const roomW = page.wFixed ? page.w - mg.left - mg.right : Infinity;
+  const roomH = page.hFixed ? page.h - mg.top - mg.bottom : Infinity;
+  if (it.w > roomW) { it.w = round1(roomW - 0.1); it.x = round1(mg.left); }
+  if (it.h > roomH) { it.h = round1(roomH - 0.1); it.y = round1(mg.top); }
 }
 
 function saveDesign() {
@@ -595,7 +612,12 @@ function fitItems() {
     const across = (up ? b.w : b.h) / last.dpmm;
     const along = (up ? b.h : b.w) / last.dpmm;
     let size = across;
-    if (it.type === 'barcode') {
+    // Turned a quarter, a barcode's bars run across: its height goes along
+    // the label and has nothing to fill.
+    const turned = quarterTurns(it) % 2 === 1;
+    if (it.type === 'barcode' && turned) {
+      // left as it is
+    } else if (it.type === 'barcode') {
       const h = Math.max(1, round1(it.height + room - across));
       if (Math.abs(h - it.height) > 0.2) {
         size = across + h - it.height;
@@ -610,8 +632,8 @@ function fitItems() {
       // across and along is shared out by its shape.
       const code = it.type === 'qr' ? encodeItem(it).code : null;
       const long = code ? Math.max(code.rows, code.cols) : 1;
-      const acrossPart = code ? (up ? code.cols : code.rows) / long : 1;
-      const alongPart = code ? (up ? code.rows : code.cols) / long : 1;
+      const acrossPart = code ? (up !== turned ? code.cols : code.rows) / long : 1;
+      const alongPart = code ? (up !== turned ? code.rows : code.cols) / long : 1;
       const target = Math.min(room / acrossPart, alongRoom / alongPart);
       const f = it.type === 'image' ? Math.min(room / across, alongRoom / along) : target / it.size;
       if (it.type === 'image' ? Math.abs(f - 1) > 0.003 : Math.abs(it.size - target) > 0.05) {
@@ -2835,7 +2857,8 @@ function fieldPicker(item, key, holder) {
 // A barcode whose bars run along the feed (on a landscape label), and how
 // far its bars are from the width asked for at 300 and at 600 dpi.
 function barcodeSizing(item, upright = portrait()) {
-  if (item?.type !== 'barcode' || upright) return null;
+  // Only bars across a landscape label get the finer dots.
+  if (item?.type !== 'barcode' || upright || quarterTurns(item) % 2) return null;
   const dpmm = model().dpi / 25.4;
   const at = (s) => Math.max(1, Math.round(item.module * dpmm * s)) / (dpmm * s);
   return { asked: item.module, standard: at(1), high: at(2) };
@@ -3416,25 +3439,27 @@ function addQr() {
 }
 
 // A Data Matrix, rectangular (standard sizes, which every reader knows) and
-// as high as a QR code would be, so on tape it runs along the label.
+// as high as a QR code would be, so on tape it runs along the label; down a
+// portrait page (vertical tape) it is turned a quarter to run down it.
 function addDataMatrix() {
   const data = 'ABC-12345';
   const code = encodeDataMatrix(data, { shape: 'rect' });
   const high = round1(Math.min(12, usableMm() * 0.9));
-  const long = round1(high * (code.cols / code.rows));
-  // Down a portrait page its long side goes across, as wide as the page allows.
-  const size = growsDown() ? round1(Math.min(25, usableMm() * 0.9)) : long;
-  const h = round1((size * code.rows) / code.cols);
-  addItem({ type: 'qr', format: 'datamatrix', dmShape: 'rect', dmSize: 'auto', data, size, ...placeNew(h, size) });
+  const size = round1(high * (code.cols / code.rows));
+  const item = { type: 'qr', format: 'datamatrix', dmShape: 'rect', dmSize: 'auto', data, size };
+  if (growsDown()) addItem({ ...item, rotate: 90, ...placeNew(size, high) });
+  else addItem({ ...item, ...placeNew(high, size) });
 }
 
 function addBarcode() {
   const textSize = Math.min(3, round1(usableMm() * 0.22));
   const height = Math.max(3, round1(Math.min(15, usableMm() - textSize - 1.2)));
   const total = height + 0.4 + textSize;
+  // Too long to go across a portrait page (vertical tape): turned to run down it.
+  const turn = growsDown() && usableMm() < 30;
   addItem({
     type: 'barcode', symbology: 'code128', data: 'ABC-12345', module: 0.3, height,
-    showText: true, textSize, ...placeNew(total, 30),
+    showText: true, textSize, ...(turn ? { rotate: 90, ...placeNew(30, total) } : placeNew(total, 30)),
   });
 }
 
@@ -3606,7 +3631,7 @@ function buildProps() {
       return b;
     };
     li.append(kind, text);
-    if (['text', 'image'].includes(item.type)) {
+    if (['text', 'image', 'qr', 'barcode'].includes(item.type)) {
       li.append(rowButton('turn', 'Turn a quarter clockwise', () => {
         selectedId = item.id;
         setRotation(item, ((quarterTurns(item) + 1) % 4) * 90);
@@ -3736,7 +3761,8 @@ function buildProps() {
         onPick(select.value);
         const code = encodeItem(item).code;
         // Half a dot over, so the whole dots per module round as they should.
-        if (dots && code) item.size = Math.ceil((((dots + 0.5) / last.dpmm) * Math.max(code.rows, code.cols)) / (portrait() ? code.cols : code.rows) * 100) / 100;
+        const across = portrait() !== (quarterTurns(item) % 2 === 1) ? code.cols : code.rows;
+        if (dots && code) item.size = Math.ceil((((dots + 0.5) / last.dpmm) * Math.max(code.rows, code.cols)) / across * 100) / 100;
         refresh({ props: true });
       };
       const l = document.createElement('label');
@@ -3766,6 +3792,8 @@ function buildProps() {
         num('Size (mm)', 'size', 0.5, 1),
         field('Error correction', 'ecc', { type: 'select', choices: [['L', 'L (7%)'], ['M', 'M (15%)'], ['Q', 'Q (25%)'], ['H', 'H (30%)']] }),
       )]),
+      rotateField(item),
+      turnButton(item),
       codeInfo(),
     );
   } else if (item.type === 'barcode') {
@@ -3775,6 +3803,8 @@ function buildProps() {
       pair(num('Bar width (mm)', 'module', 0.05, 0.1), num('Height (mm)', 'height', 0.5, 1)),
       field('Show digits/text', 'showText', { type: 'checkbox' }),
       num('Text size (mm)', 'textSize', 0.1, 0.5),
+      rotateField(item),
+      turnButton(item),
       codeInfo(),
     );
   } else if (item.type === 'box') {
@@ -4165,8 +4195,8 @@ function updateCodeInfo() {
     const b = last?.bounds[i];
     const code = encodeItem(viewDesign().items[i] ?? item).code;
     if (!b || !code) { p.textContent = ''; return; }
-    const m = b.w / code.cols / dpmm;
-    const dots = Math.round(b.w / code.cols);
+    const m = Math.max(b.w, b.h) / Math.max(code.rows, code.cols) / dpmm;
+    const dots = Math.round(m * dpmm);
     p.textContent = `${code.rows} × ${code.cols} modules, ${(b.w / dpmm).toFixed(1)} × ${(b.h / dpmm).toFixed(1)} mm `
       + `(${m.toFixed(2)} mm, ${dots} dot${dots > 1 ? 's' : ''} each). Leave a module or more clear around it.`
       + (m < 0.25 ? ' Modules this small may not scan: make it bigger, or pick fewer modules.' : '')
@@ -4991,6 +5021,7 @@ function wire() {
   $('btn-new').onclick = () => {
     if (!confirm('Start a new design? The current one will be replaced.')) return;
     design = newDesign();
+    fitStarter();
     selectedId = design.items[0].id;
     refresh({ setup: true, props: true });
   };
@@ -5153,6 +5184,7 @@ function welcomeOnce() {
 }
 
 wire();
+if (startedNew) fitStarter();
 refresh({ setup: true, props: true });
 welcomeOnce();
 autoConnect();
